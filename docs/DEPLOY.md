@@ -55,10 +55,24 @@ Environment:
 | `PUBLIC_SEPOLIA_RPC_URL` | publicnode | RPC given to browsers (no secret keys!) |
 | `PRIZE_ENTRY_UNITS` | 1000000 | entry per human (1.0 cUSDTMock) |
 | `MATCH_SECONDS` | 240 | match length |
-| `MAX_ROOMS` | 100 | capacity |
+| `MAX_ROOMS` | 200 | capacity |
+| `TRUST_PROXY` | off | set to `1` behind a reverse proxy on the same machine, so per-player limits use the forwarded address |
 
 Wallets need a secure context, so serve over HTTPS in production (any reverse proxy, e.g. Caddy
 `reverse_proxy localhost:8080`, which proxies WebSockets too). `localhost` works for development.
+
+### Your own server (Ubuntu or Debian)
+One script sets everything up: Node.js 22, the packages, a system service on `127.0.0.1`, and HTTPS on your
+domain (through nginx if the server already runs it, otherwise Caddy). It asks once for the attestor key
+and keeps it in `/etc/potion-panic.env`, readable by root only.
+```bash
+sudo git clone https://github.com/plilian/potion-panic-cursed-realms.git /opt/potion-panic
+cd /opt/potion-panic
+sudo bash deploy/install.sh game.example.com
+```
+Then point the domain's DNS (an A record) at the server. The script prints the server's IP. Caddy gets the
+certificate by itself once the DNS works; with nginx, run the `certbot` command the script prints.
+Updates: `sudo bash deploy/update.sh`. Logs: `journalctl -u potion-panic -f`.
 
 ## 5. End-to-end verified round on Sepolia (scripted)
 ```bash

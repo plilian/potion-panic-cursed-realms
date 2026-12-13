@@ -29,6 +29,7 @@ function createServer(options = {}) {
   const cfg = Object.assign({
     port: envNum('PORT', 8080),
     host: process.env.HOST || '0.0.0.0',
+    trustProxy: process.env.TRUST_PROXY === '1',
     root: path.join(__dirname, '..', 'web'),
     maxRooms: envNum('MAX_ROOMS', 200),
     quickTimeoutMs: envNum('QUICK_TIMEOUT_MS', 30000), // the queue is the camp: the match opens when it ends
@@ -255,11 +256,21 @@ function createServer(options = {}) {
     if (!s || !s.ws || s.ws.readyState !== 1) return false;
     try { s.ws.send(typeof msg === 'string' ? msg : JSON.stringify(msg)); return true; } catch (e) { return false; }
   }
+  // behind a reverse proxy on the same machine (TRUST_PROXY=1), every player arrives from 127.0.0.1: the per-address
+  // limits then use the address the proxy forwards. Without TRUST_PROXY the header is ignored (it could be forged).
+  function clientIp(req) {
+    const a = req.socket.remoteAddress || 'x';
+    if (cfg.trustProxy && /^(::1$|127\.|::ffff:127\.)/.test(a)) {
+      const f = String(req.headers['x-forwarded-for'] || '').split(',').pop().trim();
+      if (f) return f;
+    }
+    return a;
+  }
   const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
   server.on('upgrade', (req, socket, head) => {
     const u = new URL(req.url, 'http://localhost');
     if (u.pathname !== '/ws') { socket.destroy(); return; }
-    const ip = (req.socket.remoteAddress || 'x');
+    const ip = clientIp(req);
     if ((ipCount.get(ip) || 0) >= cfg.maxConnPerIp) {
       socket.write('HTTP/1.1 429 Too Many Requests\r\n\r\n'); socket.destroy(); return;
     }
