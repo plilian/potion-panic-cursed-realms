@@ -1,0 +1,92 @@
+[
+ {
+  "realmId": "0x38443664ff256a1a11e261a97094815970e79ba7ae33d773d14b35cbfde6c812",
+  "startedAt": "2026-12-12T13:13:19.351Z",
+  "steps": [
+   {
+    "label": "claimRefund slot 0",
+    "hash": "0x25196eef0f2793243748688b036796937145fda240571338354a337bae97cc6e",
+    "url": "https://sepolia.etherscan.io/tx/0x25196eef0f2793243748688b036796937145fda240571338354a337bae97cc6e",
+    "gasUsed": 1042872,
+    "confirmMs": 5970
+   },
+   {
+    "label": "claimRefund slot 1",
+    "hash": "0xe30c5e08fe5d3253d92be48b37975a2ecff0cdf44ce75de56b0ff6f0a7d5e043",
+    "url": "https://sepolia.etherscan.io/tx/0xe30c5e08fe5d3253d92be48b37975a2ecff0cdf44ce75de56b0ff6f0a7d5e043",
+    "gasUsed": 1042888,
+    "confirmMs": 24180
+   }
+  ],
+  "ledgerBefore": [
+   "4000000",
+   "1600000",
+   "400000",
+   "2000000",
+   "1600000",
+   "0"
+  ],
+  "statusAfter": "Cancelled",
+  "ledgerAfter": [
+   "4000000",
+   "1600000",
+   "400000",
+   "2000000",
+   "1600000",
+   "0"
+  ],
+  "finishedAt": "2026-12-12T13:13:50.779Z",
+  "cancel": {
+   "label": "cancelFunding (reason 2: funding deadline passed)",
+   "hash": "0xd12e12e2523bc6a679ad514fe7edd266800226b3ba7fa21ca6b56e584aff14d8",
+   "url": "https://sepolia.etherscan.io/tx/0xd12e12e2523bc6a679ad514fe7edd266800226b3ba7fa21ca6b56e584aff14d8",
+   "block": 12322513,
+   "note": "sent by the first refund attempt; its claimRefund then failed on a stale RPC gas estimate and was re-run. Hash read back from the RealmCancelled event log."
+  }
+ },
+ {
+  "realmId": "0x99b91d10549416910815ed9e0851d1fa5c46bb810790d47d5435f8ac1f487570",
+  "startedAt": "2026-12-12T13:13:58.805Z",
+  "steps": [
+   {
+    "label": "claimRefund slot 0",
+    "hash": "0x18b287723bfa7a436289b28d00add1a2a6c75f1090b1099ea5252a935dbc2d6f",
+    "url": "https://sepolia.etherscan.io/tx/0x18b287723bfa7a436289b28d00add1a2a6c75f1090b1099ea5252a935dbc2d6f",
+    "gasUsed": 1153202,
+    "confirmMs": 18830
+   },
+   {
+    "label": "claimRefund slot 1",
+    "hash": "0x3fefdcfe4aba17e99ea65ee9b349c4bff1735a38cf4736a15516396fae3cfc7f",
+    "url": "https://sepolia.etherscan.io/tx/0x3fefdcfe4aba17e99ea65ee9b349c4bff1735a38cf4736a15516396fae3cfc7f",
+    "gasUsed": 1055294,
+    "confirmMs": 10444
+   }
+  ],
+  "ledgerBefore": [
+   "4000000",
+   "1600000",
+   "400000",
+   "2000000",
+   "1600000",
+   "0"
+  ],
+  "statusAfter": "Cancelled",
+  "ledgerAfter": [
+   "4000000",
+   "1600000",
+   "400000",
+   "2000000",
+   "1600000",
+   "2000000"
+  ],
+  "finishedAt": "2026-12-12T13:14:29.220Z",
+  "cancel": {
+   "label": "cancelStale (reason 3: never finalized)",
+   "hash": "0xa0a33bf554bbef00a48593a1127f4d8e9006f48ea6ed8f1be427af44c1380ffb",
+   "url": "https://sepolia.etherscan.io/tx/0xa0a33bf554bbef00a48593a1127f4d8e9006f48ea6ed8f1be427af44c1380ffb",
+   "block": 12322514,
+   "note": "sent by the first refund attempt; its claimRefund then failed on a stale RPC gas estimate and was re-run. Hash read back from the RealmCancelled event log."
+  }
+ }
+]

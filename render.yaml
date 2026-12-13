@@ -1,0 +1,17 @@
+# Render blueprint: one Node web service (HTTP + WebSocket on the same port).
+# Secrets are set in the Render dashboard, never in this file.
+services:
+  - type: web
+    name: potion-panic
+    runtime: node
+    plan: starter            # the free plan sleeps after 15 min idle; a judge would wait ~1 min for it to wake
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: ATTESTOR_PRIVATE_KEY   # testnet attestor key from contracts/.env (set it in the dashboard)
+        sync: false
+      - key: SEPOLIA_RPC_URL        # optional: a private Sepolia RPC; defaults to publicnode
+        sync: false

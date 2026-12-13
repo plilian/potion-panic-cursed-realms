@@ -1,0 +1,182 @@
+{
+ "ui-stone": {
+  "file": "ui-stone.webp",
+  "w": 500,
+  "h": 340
+ },
+ "ui-stoneSm": {
+  "file": "ui-stoneSm.webp",
+  "w": 296,
+  "h": 276
+ },
+ "ui-plaque": {
+  "file": "ui-plaque.webp",
+  "w": 560,
+  "h": 227
+ },
+ "ui-pillGold": {
+  "file": "ui-pillGold.webp",
+  "w": 480,
+  "h": 192
+ },
+ "ui-pillStone": {
+  "file": "ui-pillStone.webp",
+  "w": 476,
+  "h": 192
+ },
+ "ui-pillViolet": {
+  "file": "ui-pillViolet.webp",
+  "w": 480,
+  "h": 192
+ },
+ "ui-bar": {
+  "file": "ui-bar.webp",
+  "w": 524,
+  "h": 144
+ },
+ "ui-gemRing": {
+  "file": "ui-gemRing.webp",
+  "w": 384,
+  "h": 380
+ },
+ "ui-flag": {
+  "file": "ui-flag.webp",
+  "w": 424,
+  "h": 344
+ },
+ "ui-window": {
+  "file": "ui-window.webp",
+  "w": 392,
+  "h": 372
+ },
+ "ui-panel": {
+  "file": "ui-panel.webp",
+  "w": 380,
+  "h": 340
+ },
+ "ui-card": {
+  "file": "ui-card.webp",
+  "w": 392,
+  "h": 332
+ },
+ "ui-medal": {
+  "file": "ui-medal.webp",
+  "w": 288,
+  "h": 320
+ },
+ "ui-btnGold": {
+  "file": "ui-btnGold.webp",
+  "w": 388,
+  "h": 176
+ },
+ "ui-btnTeal": {
+  "file": "ui-btnTeal.webp",
+  "w": 368,
+  "h": 132
+ },
+ "ui-btnViolet": {
+  "file": "ui-btnViolet.webp",
+  "w": 380,
+  "h": 144
+ },
+ "ui-btnPressed": {
+  "file": "ui-btnPressed.webp",
+  "w": 380,
+  "h": 176
+ },
+ "ui-tabs": {
+  "file": "ui-tabs.webp",
+  "w": 388,
+  "h": 112
+ },
+ "ui-toggleOff": {
+  "file": "ui-toggleOff.webp",
+  "w": 164,
+  "h": 92
+ },
+ "ui-toggleOn": {
+  "file": "ui-toggleOn.webp",
+  "w": 164,
+  "h": 92
+ },
+ "ui-slider": {
+  "file": "ui-slider.webp",
+  "w": 368,
+  "h": 84
+ },
+ "ui-round": {
+  "file": "ui-round.webp",
+  "w": 112,
+  "h": 112
+ },
+ "ui-tag": {
+  "file": "ui-tag.webp",
+  "w": 204,
+  "h": 84
+ },
+ "ui-playerCard": {
+  "file": "ui-playerCard.webp",
+  "w": 448,
+  "h": 220
+ },
+ "ui-hpBar": {
+  "file": "ui-hpBar.webp",
+  "w": 308,
+  "h": 76
+ },
+ "ui-timer": {
+  "file": "ui-timer.webp",
+  "w": 380,
+  "h": 196
+ },
+ "ui-objective": {
+  "file": "ui-objective.webp",
+  "w": 360,
+  "h": 116
+ },
+ "ui-slot": {
+  "file": "ui-slot.webp",
+  "w": 244,
+  "h": 240
+ },
+ "ui-slotUlt": {
+  "file": "ui-slotUlt.webp",
+  "w": 296,
+  "h": 276
+ },
+ "ui-flask": {
+  "file": "ui-flask.webp",
+  "w": 220,
+  "h": 276
+ },
+ "ui-flaskSel": {
+  "file": "ui-flaskSel.webp",
+  "w": 244,
+  "h": 280
+ },
+ "ui-minimap": {
+  "file": "ui-minimap.webp",
+  "w": 356,
+  "h": 368
+ },
+ "ui-list": {
+  "file": "ui-list.webp",
+  "w": 300,
+  "h": 364
+ },
+ "ui-ribbon": {
+  "file": "ui-ribbon.webp",
+  "w": 424,
+  "h": 100
+ },
+ "ui-iconBtn": {
+  "file": "ui-iconBtn.webp",
+  "w": 216,
+  "h": 212
+ },
+ "ui-title": {
+  "file": "ui-title.webp",
+  "w": 900,
+  "h": 580
+ }
+}

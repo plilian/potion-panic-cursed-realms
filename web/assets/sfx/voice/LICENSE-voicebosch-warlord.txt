@@ -1,0 +1,8 @@
+Announcer voice: "First Blood", "Double Kill" and "Unstoppable"
+From WARLORD - Announcer Audio Pack, recorded and produced by VoiceBosch (SoundBiter SFX library).
+Source: https://voicebosch.itch.io/warlord-announcer-audio-pack
+License: Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)
+https://creativecommons.org/licenses/by-sa/4.0/
+
+Changes made for Potion Panic: silence trimmed, loudness levelled, converted to mono Ogg Vorbis.
+These three edited clips are shared under the same CC BY-SA 4.0 license.

@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+  <meta name="theme-color" content="#0c1a1c">
+  <meta name="description" content="Potion Panic: Cursed Realms, a five-wizard action extraction PvPvE game with confidential, Zama FHE-powered secrets.">
+  <title>Potion Panic: Cursed Realms</title>
+  <link rel="icon" type="image/png" href="favicon.png">
+  <style>
+    /* Loading screen: inline so it paints before the rest of the page arrives. Same painted kit as the menu. */
+    #loader { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; overflow: hidden; background: #0c1a1c; color: #fbf0d2;
+      font-family: "Nunito", system-ui, sans-serif; transition: opacity .55s ease, visibility .55s; }
+    #loader.out { opacity: 0; visibility: hidden; pointer-events: none; }
+    #loader .ld-bg { position: absolute; inset: -30px; background: radial-gradient(ellipse at 50% 45%, rgba(5, 12, 15, .2), rgba(5, 12, 15, .85) 70%),
+      url(assets/art/keyart.webp) 62% 30% / cover no-repeat; filter: blur(3px) saturate(1.1); animation: ldDrift 14s ease-in-out infinite alternate; }
+    @keyframes ldDrift { to { transform: scale(1.06) translate(-10px, 6px); } }
+    #loader .ld-card { position: relative; width: min(560px, 90vw); display: grid; justify-items: center; gap: 10px; text-align: center; }
+    #loader .ld-title { width: min(440px, 78vw); height: auto; filter: drop-shadow(0 10px 18px rgba(0, 0, 0, .6)); animation: ldFloat 3.2s ease-in-out infinite; }
+    @keyframes ldFloat { 50% { transform: translateY(-8px); } }
+    #loader .ld-flask { width: 74px; height: 74px; margin-top: -4px; position: relative; display: grid; place-items: center; }
+    #loader .ld-flask img { width: 58px; height: 58px; object-fit: contain; animation: ldBob 1.4s ease-in-out infinite; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, .6)); }
+    #loader .ld-flask::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle, rgba(201, 162, 255, .45), transparent 65%); animation: ldGlow 1.4s ease-in-out infinite; }
+    @keyframes ldBob { 50% { transform: translateY(-6px) rotate(-6deg); } }
+    @keyframes ldGlow { 50% { transform: scale(1.25); opacity: .6; } }
+    #loader .ld-bar { box-sizing: border-box; width: min(460px, 84vw); height: 44px; border: 0 solid transparent;
+      border-image: url(assets/art/ui-bar.webp) 0 80 fill / 0 22px / 0 stretch; padding: 15px 20px 13px 20px; }
+    #loader .ld-bar i { display: block; height: 100%; width: 0; border-radius: 3px; transition: width .25s ease-out;
+      background: linear-gradient(90deg, #8a5cff, #c9a2ff 45%, #ffe08a); box-shadow: 0 0 10px rgba(242, 200, 107, .55); }
+    #loader .ld-row { width: min(420px, 80vw); display: flex; justify-content: space-between; align-items: baseline;
+      font-family: "Lilita One", "Segoe UI Black", system-ui, sans-serif; font-size: 17px; letter-spacing: .04em; text-shadow: 0 2px 0 rgba(0, 0, 0, .55), 0 0 10px rgba(0, 0, 0, .45); }
+    #loader .ld-row b { color: #ffe08a; font-weight: 400; }
+    #loader .ld-tip { margin: 6px 0 0; max-width: 440px; min-height: 2.6em; font-size: 14px; line-height: 1.35; color: #cfe3da; text-shadow: 0 1px 3px #000; transition: opacity .3s; }
+    #loader .ld-tip b { color: #ffe7a6; }
+    #loader .ld-go { margin-top: 6px; font-family: "Lilita One", system-ui, sans-serif; font-size: 15px; letter-spacing: .06em; color: #3b2205; cursor: pointer;
+      border: 0; padding: 10px 26px; border-radius: 10px; background: linear-gradient(180deg, #ffe7a6, #d9a04a); box-shadow: 0 3px 0 #7a4a12; }
+    @media (prefers-reduced-motion: reduce) { #loader *, #loader .ld-bg { animation: none !important; } }
+  </style>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="loader" role="status" aria-live="polite" aria-label="Loading Potion Panic">
+    <div class="ld-bg" aria-hidden="true"></div>
+    <div class="ld-card">
+      <img class="ld-title" src="assets/art/ui-title.webp" alt="Potion Panic: Cursed Realms" draggable="false">
+      <div class="ld-flask" aria-hidden="true"><img src="assets/art/icon-flaskArcane.webp" alt="" draggable="false"></div>
+      <div class="ld-bar" aria-hidden="true"><i id="ldFill"></i></div>
+      <div class="ld-row"><span id="ldText">Gathering herbs</span><b id="ldPct">0%</b></div>
+      <p class="ld-tip" id="ldTip">Only essence you <b>escape</b> with counts. Watch the portals.</p>
+      <button class="ld-go" id="ldGo" type="button" hidden>Enter anyway</button>
+    </div>
+  </div>
+  <canvas id="world" aria-label="Game world"></canvas>
+  <div class="vignette" aria-hidden="true"></div>
+
+  <!-- ============================== MENU ============================== -->
+  <section id="menu" class="screen">
+    <header class="topbar">
+      <h1 class="brand"><img class="title-art" src="assets/art/ui-title.webp" alt="Potion Panic: Cursed Realms" draggable="false"></h1>
+      <nav class="topnav">
+        <div class="wallet-wrap">
+          <button id="walletBtn" class="wallet-btn" type="button" aria-haspopup="true" aria-expanded="false"><i class="wb-dot" aria-hidden="true"></i><span id="walletLabel">Connect wallet</span></button>
+          <div id="walletPop" class="wallet-pop" hidden><div id="chainPanel" class="panel chain-panel" data-slot="wallet-verified-panel"></div></div>
+        </div>
+        <button class="round-btn" data-open="help" title="How to play" aria-label="How to play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.2 9a3 3 0 1 1 4.3 2.7c-.9.5-1.5 1.1-1.5 2.1v.7M12 18.2v.1" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
+        <button class="round-btn" data-open="profile" title="Profile" aria-label="Profile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.3" r="3.9" fill="currentColor"/><path d="M4.5 20.5c.8-4 3.8-6 7.5-6s6.7 2 7.5 6z" fill="currentColor"/></svg></button>
+        <button class="round-btn" data-open="proof" title="On-chain proof" aria-label="On-chain proof"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6 4.6 5.4v5.8c0 4.6 3.1 8.6 7.4 10.2 4.3-1.6 7.4-5.6 7.4-10.2V5.4z" fill="currentColor"/><path d="m8.4 12.1 2.6 2.6 4.8-5" fill="none" stroke="#2b1a05" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button class="round-btn" data-open="settings" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8zm8.3 4.6-1.9.4a6.6 6.6 0 0 1-.7 1.7l1.1 1.6-1.9 1.9-1.6-1.1a6.6 6.6 0 0 1-1.7.7l-.4 1.9h-2.6l-.4-1.9a6.6 6.6 0 0 1-1.7-.7l-1.6 1.1-1.9-1.9 1.1-1.6a6.6 6.6 0 0 1-.7-1.7l-1.9-.4v-2.6l1.9-.4c.2-.6.4-1.2.7-1.7L4.6 7.3l1.9-1.9 1.6 1.1c.5-.3 1.1-.5 1.7-.7l.4-1.9h2.6l.4 1.9c.6.2 1.2.4 1.7.7l1.6-1.1 1.9 1.9-1.1 1.6c.3.5.5 1.1.7 1.7l1.9.4z" fill="currentColor" fill-rule="evenodd"/></svg></button>
+      </nav>
+    </header>
+    <div class="menu-grid">
+      <div class="menu-left">
+        <div class="tagline-row"><p class="tagline">Brew · Battle · Discover · <b>Escape</b></p>
+          <button class="ghost proof-cta" data-open="proof" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6 4.6 5.4v5.8c0 4.6 3.1 8.6 7.4 10.2 4.3-1.6 7.4-5.6 7.4-10.2V5.4z" fill="currentColor"/><path d="m8.4 12.1 2.6 2.6 4.8-5" fill="none" stroke="#2b1a05" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>On-chain proof</button></div>
+        <div class="hero-pick panel">
+          <div id="heroes" class="heroes" role="listbox" aria-label="Choose your wizard"></div>
+          <div class="hero-info">
+            <img id="heroCard" class="hero-card" alt="" draggable="false">
+            <div class="hero-text">
+              <div class="hero-head"><b id="heroName">Ember</b><span id="heroRole" class="tag">Burst damage</span></div>
+              <span id="heroTitle" class="hero-title">The Firestarter</span>
+              <p id="heroBlurb"></p>
+              <ul id="heroKit" class="kit"></ul>
+            </div>
+          </div>
+          <label class="namefield">Username <input id="playerName" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Pick a username"><small id="nameMsg" class="name-msg" aria-live="polite"></small></label>
+        </div>
+      </div>
+      <div class="menu-right">
+        <div class="modes panel">
+          <div class="mode-label judge"><span>On-chain · Zama FHE on Sepolia</span></div>
+          <button class="mode primary chain" id="modeVerifiedSolo" aria-describedby="capVerified"><b><i class="mi check" aria-hidden="true"></i>Verified Match</b></button>
+          <p class="mode-cap" id="capVerified">Free · encrypted on Sepolia · gas only</p>
+          <button class="mode primary chain" id="modePrize" aria-describedby="capPrize"><b><i class="mi trophy" aria-hidden="true"></i>Prize Match</b></button>
+          <p class="mode-cap" id="capPrize">2+ wallets · test-token entry</p>
+          <p class="mode-sub">Weaknesses, loot and scores stay encrypted; every result is checked on chain. <button class="link" id="openJudge" type="button">Judging? Start here</button></p>
+          <div class="mode-label"><span>Practice · no wallet</span></div>
+          <button class="mode practice" id="modePractice"><b>Play</b><small>vs 3 NPC wizards · instant</small></button>
+          <p class="mode-sub">Starts with a short <button class="link" id="openCamp" type="button">training camp</button> you can skip.</p>
+          <details class="more-modes" id="moreModes">
+            <summary><span>More ways to play</span></summary>
+            <div class="more-body">
+              <button class="mode" id="modeQuick"><b>Quick Play</b><small>Online · NPCs fill empty seats</small></button>
+              <button class="mode" id="modeFriends"><b>Play with Friends</b><small>Private realm · invite link</small></button>
+              <div class="join-row"><input id="joinCode" maxlength="6" placeholder="INVITE CODE" autocomplete="off" spellcheck="false"><button id="joinBtn" class="ghost">Join</button></div>
+            </div>
+          </details>
+        </div>
+        <button id="accountStrip" class="account-strip" type="button" hidden></button>
+        <div id="daily" class="daily"></div>
+        <div id="menuStatus" class="status" role="status"></div>
+      </div>
+    </div>
+    <footer class="menu-foot"><span class="disclaimer">This project is not audited, endorsed or operated by Zama. Use at your own risk. Sepolia testnet only.</span><span>Original art · sound by us and Kenney (CC0) · voice by VoiceBosch (CC BY-SA)</span><span>Keyboard + mouse · Touch</span><span id="netState">Server: checking…</span></footer>
+  </section>
+
+  <!-- ============================== QUEUE ============================= -->
+  <section id="queue" class="screen overlay" hidden>
+    <div class="card queue-card">
+      <div class="eyebrow" id="queueMode">QUICK PLAY</div>
+      <h2 id="queueTitle">Gathering wizards…</h2>
+      <div id="slots" class="slots"></div>
+      <p id="queueNote" class="muted">Empty slots are filled by rival NPC wizards.</p>
+      <ol id="queueStages" class="queue-stages"></ol>
+      <div id="inviteBox" class="invite" hidden><span>Invite code</span><b id="inviteCode">······</b><button id="copyInvite" class="ghost">Copy link</button></div>
+      <div class="row"><button id="hostStart" class="primary" hidden>Start now</button><button id="queueCancel" class="ghost">Cancel</button></div>
+    </div>
+  </section>
+
+  <!-- =============================== HUD ============================== -->
+  <section id="hud" hidden>
+    <div class="hud-tl panel">
+      <canvas id="hudPortrait" width="72" height="72"></canvas>
+      <div class="vitals">
+        <div class="name-row"><b id="hudName">Ember</b><span id="modeBadge" class="badge">PRACTICE</span></div>
+        <div class="bar hp"><i id="hpFill"></i><i id="shieldFill" class="shield"></i><span id="hpText">100</span></div>
+        <div class="res">
+          <span title="Herbs: 3 heal you (automatic at low health), 2 throw a Hex Flask"><i class="ico reagent"></i><b id="reagents">0</b></span>
+          <span class="score-chip" title="Essence = your score. Chests, monsters and other wizards give it; escape with the most to win"><i class="ico essence"></i><b id="essence">0</b><small>SCORE</small></span>
+          <span id="sealedWrap" title="Sealed chest loot: confidential, revealed only to you" hidden><i class="ico sealed"></i><b id="sealed">0</b></span>
+          <span id="xpWrap" class="xp-hud" title="Mastery XP earned this match"><b id="xpNow">0</b><small>XP</small></span>
+        </div>
+      </div>
+    </div>
+    <div class="hud-tc">
+      <div class="panel timer-panel">
+        <small id="phaseName">EXPLORE THE GROVE</small>
+        <strong id="timer">04:00</strong>
+        <div class="phasebar"><i id="phaseFill"></i><span class="mk" style="left:25%"></span><span class="mk" style="left:45.8%"></span><span class="mk" style="left:62.5%"></span><span class="mk" style="left:81.25%"></span></div>
+      </div>
+      <div id="objective" class="panel objective"></div>
+      <div id="bossBar" class="panel boss" hidden><div class="boss-name"><b id="bossName">The Hollow Warden</b><span id="bossWard">WARD INTACT</span></div><div class="bar boss-hp"><i id="bossFill"></i></div></div>
+    </div>
+    <div class="hud-tr panel"><div class="label">WIZARDS</div><div id="rivals"></div><div id="netInfo" class="net"></div></div>
+    <div id="xrayBox" class="xray-box"><button id="xrayBtn" class="xray-btn" type="button" title="Show what a public blockchain would reveal (T)">Transparent chain · off</button>
+    <div id="xrayNote" class="xray-note" hidden><b>Transparent chain (demo)</b> This is what anyone could read if this game ran on a normal public blockchain: every weakness, every chest, every score. In a Verified Match these values are encrypted on Sepolia and never reach your browser.</div></div>
+    <div id="feed" aria-live="polite"></div>
+    <div id="callout" class="callout" hidden><b></b><small></small></div>
+    <div id="titleCard" class="titlecard" hidden><i></i><b></b><small></small></div>
+    <img id="artBanner" class="art-banner" alt="" hidden>
+    <div id="banner" class="banner" hidden><small id="bannerSub"></small><b id="bannerText"></b></div>
+    <div id="prompt" class="prompt" hidden></div>
+    <div id="pending" class="pending" hidden><i></i><span id="pendingText">Sealed hex resolving…</span></div>
+    <div id="hint" class="hint panel" hidden></div>
+    <div id="tip" class="tip" hidden role="status"></div>
+    <div id="campPanel" class="camp-panel panel" hidden></div>
+    <div id="countdown" class="countdown" hidden aria-live="assertive"></div>
+    <div class="hud-bottom">
+      <div class="flasks panel">
+        <div class="label">HEX FLASK</div>
+        <div id="elements" class="elements"></div>
+        <div class="flask-keys"><kbd data-key="flask">E</kbd> throw · <kbd data-key="next">C</kbd> switch · 2 herbs</div>
+      </div>
+      <div class="skills panel" id="skills"></div>
+      <div class="minimap panel"><canvas id="mini" width="192" height="192"></canvas><small id="zoneName">The Cursed Grove</small></div>
+    </div>
+    <div id="spectate" class="spectate" hidden><b id="spectateText">You fell.</b><button id="spectateLeave" class="ghost">Leave match</button></div>
+    <div id="touch" hidden>
+      <div id="stick" class="stick"><i></i></div>
+      <div class="tbtns">
+        <button data-act="fire" class="big">CAST</button>
+        <button data-act="ability">SKILL</button>
+        <button data-act="dash">DASH</button>
+        <button data-act="ult">ULT</button>
+        <button data-act="heal">H</button>
+      </div>
+    </div>
+    <div id="fps" class="fps" hidden></div>
+  </section>
+
+  <!-- ============================= RESULTS ============================ -->
+  <section id="results" class="screen overlay" hidden>
+    <div class="card results-card">
+      <img id="resBanner" class="res-banner" alt="" draggable="false">
+      <div class="eyebrow" id="resEyebrow">REALM COMPLETE</div>
+      <div class="res-hero">
+        <div class="res-portrait"><img id="resCard" alt="" draggable="false"></div>
+        <div class="res-main">
+          <h2 id="resTitle">Escaped!</h2>
+          <p id="resSub" class="res-sub"></p>
+          <div id="resStats" class="res-stats"></div>
+          <div id="resXp" class="xp"></div>
+        </div>
+      </div>
+      <h4 class="res-h"><span>Standings</span></h4>
+      <ol id="resStandings" class="standings-list" aria-label="Final standings"></ol>
+      <div id="resAchievements" class="achievements"></div>
+      <div id="judgePanel" class="panel judge-panel" data-slot="verification-evidence-panel"></div>
+      <div class="row"><button id="rematch" class="primary">Rematch</button><button id="toEvidence" class="ghost" type="button">Verification evidence</button><button id="toMenu" class="ghost">Main menu</button></div>
+    </div>
+  </section>
+
+  <!-- ============================= MODALS ============================= -->
+  <div id="modal-settings" class="modal" hidden><div class="card">
+    <h3>Settings</h3>
+    <label class="slider">Master volume <input type="range" min="0" max="100" data-vol="master"></label>
+    <label class="slider">Music &amp; ambience <input type="range" min="0" max="100" data-vol="music"></label>
+    <label class="slider">Effects <input type="range" min="0" max="100" data-vol="sfx"></label>
+    <label class="check"><input type="checkbox" id="optShake"> Screen shake</label>
+    <label class="check"><input type="checkbox" id="optFps"> Show FPS</label>
+    <label class="check"><input type="checkbox" id="optAuto"> Simple controls: your wizard aims and casts at the nearest enemy by itself (hold the mouse button to aim by hand)</label>
+    <label class="check"><input type="checkbox" id="optHints"> Show tutorial hints</label>
+    <label class="check"><input type="checkbox" id="optReduce"> Reduce motion (no shake, flashes or freeze-frames)</label>
+    <h4 class="help-h ctl-h">Controls</h4>
+    <p class="muted small ctl-note">Click an action, then press a key or a mouse button. Esc cancels.</p>
+    <div id="ctlList" class="ctl-list"></div>
+    <div class="row"><button class="ghost" id="ctlReset" type="button">Reset to default keys</button><button class="primary" data-close>Done</button></div>
+  </div></div>
+  <div id="modal-help" class="modal" hidden><div class="card wide">
+    <h3>How to play</h3>
+    <div id="helpBrief"></div>
+    <h4 class="help-h">Controls</h4>
+    <table class="keys help-keys" id="helpKeys"></table>
+    <p class="muted small">Change any key in <b>Settings</b>, Controls.</p>
+    <div class="row"><button class="ghost" id="helpCamp" type="button">Practice in the Alchemist's Camp</button></div>
+    <p class="muted small help-auto">Prefer fewer buttons? Turn on <b>Simple controls</b> in Settings: your wizard aims, casts and heals by itself.</p>
+    <div class="row"><button class="primary" data-close>Got it</button></div>
+  </div></div>
+  <div id="walletGuide" class="modal wallet-guide" hidden><div class="card">
+    <h3>Your wallet, step by step</h3>
+    <p class="muted small">Three short requests, then you just play. Sepolia testnet only, never real money.</p>
+    <ol id="wgSteps" class="wg-steps"></ol>
+    <p id="wgNow" class="wg-now" aria-live="polite"></p>
+    <div class="row"><button class="primary" id="wgRetry" hidden>Try again</button><button class="ghost" id="wgHide">Hide</button></div>
+  </div></div>
+  <div id="modal-judge" class="modal" hidden><div class="card wide judge-card">
+    <h3>Judging? Start here</h3>
+    <p class="judge-lead"><b>On a normal blockchain anyone could read the boss's weakness, every chest and every score. Here nobody can: not players, not us, not our server. Every result is still checked on chain.</b></p>
+    <h4 class="help-h">1 · See why it needs encryption (1 minute, no wallet)</h4>
+    <p>Press <b>Play</b>, skip the training, and once the match starts press <kbd>T</kbd>. The <b>transparent chain</b> view prints what a public chain would leak: every monster's weakness, the loot in every chest, what each rival carries. With that, the game is solved. In a Verified Match those values never reach your browser.</p>
+    <h4 class="help-h">2 · Play a Verified Match on Sepolia (about 5 minutes)</h4>
+    <ol class="judge-steps">
+      <li>Connect a wallet on <b>Sepolia</b> with about 0.03 test ETH (most of it goes to a one-match session key; whatever is left comes back to your wallet automatically after the match).</li>
+      <li>Press <b>Verified Match</b>. While you warm up in the camp, confirm the single wallet pop-up. After that the session key signs everything, so there are no pop-ups mid-fight.</li>
+      <li>Throw a Hex Flask (<kbd data-key="flask">E</kbd> near an elite or the Warden). The element is encrypted in your browser; the result comes back in <b>about 30 seconds</b> while Zama's KMS decrypts it. The panel on the left shows each step with its Sepolia transaction.</li>
+      <li>Open a chest. The loot is drawn on chain and only you can read it.</li>
+      <li>At the end, the results screen lists every transaction and shows the winner was picked from encrypted scores. The shield button in the top bar (<b>On-chain proof</b>) lists every match your wallet played, read straight from Sepolia.</li>
+    </ol>
+    <p class="muted small">This project is not audited, endorsed or operated by Zama. Use at your own risk.</p>
+    <p class="muted small">Prize Matches need two people with wallets and test cUSDTMock. A full funded round was played on Sepolia with scripts; its 19 transactions are linked in the README.</p>
+    <div class="row"><button class="primary" data-close>Got it</button></div>
+  </div></div>
+  <div id="modal-proof" class="modal" hidden><div class="card wide proof-card"><h3>On-chain proof</h3><div id="proofBody"></div><div class="row"><button class="primary" data-close>Close</button></div></div></div>
+  <div id="modal-profile" class="modal" hidden><div class="card wide"><h3>Profile</h3><div id="profileBody"></div><div class="row"><button class="primary" data-close>Close</button></div></div></div>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <script src="names.js"></script>
+  <script src="world.js"></script>
+  <script src="engine.js"></script>
+  <script src="verified.js"></script>
+  <script src="assets/art/manifest.js"></script>
+  <script src="loader.js"></script>
+  <script src="art.js"></script>
+  <script src="audio.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

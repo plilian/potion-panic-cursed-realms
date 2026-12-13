@@ -1,0 +1,960 @@
+{
+ "pine": {
+  "file": "pine.webp",
+  "w": 256,
+  "h": 308
+ },
+ "oak": {
+  "file": "oak.webp",
+  "w": 312,
+  "h": 308
+ },
+ "deadTree": {
+  "file": "deadTree.webp",
+  "w": 336,
+  "h": 308
+ },
+ "berryBush": {
+  "file": "berryBush.webp",
+  "w": 268,
+  "h": 220
+ },
+ "glowMushroom": {
+  "file": "glowMushroom.webp",
+  "w": 260,
+  "h": 228
+ },
+ "mushrooms": {
+  "file": "mushrooms.webp",
+  "w": 212,
+  "h": 184
+ },
+ "ferns": {
+  "file": "ferns.webp",
+  "w": 288,
+  "h": 176
+ },
+ "herb": {
+  "file": "herb.webp",
+  "w": 224,
+  "h": 220
+ },
+ "rockSmall": {
+  "file": "rockSmall.webp",
+  "w": 164,
+  "h": 112
+ },
+ "boulder": {
+  "file": "boulder.webp",
+  "w": 272,
+  "h": 188
+ },
+ "crystalBlue": {
+  "file": "crystalBlue.webp",
+  "w": 272,
+  "h": 204
+ },
+ "crystalViolet": {
+  "file": "crystalViolet.webp",
+  "w": 192,
+  "h": 148
+ },
+ "columnBroken": {
+  "file": "columnBroken.webp",
+  "w": 232,
+  "h": 152
+ },
+ "pillar": {
+  "file": "pillar.webp",
+  "w": 212,
+  "h": 228
+ },
+ "runestone": {
+  "file": "runestone.webp",
+  "w": 212,
+  "h": 232
+ },
+ "barrel": {
+  "file": "barrel.webp",
+  "w": 160,
+  "h": 188
+ },
+ "chest": {
+  "file": "chest.webp",
+  "w": 384,
+  "h": 361
+ },
+ "chestOpen": {
+  "file": "chestOpen.webp",
+  "w": 340,
+  "h": 384
+ },
+ "cauldron": {
+  "file": "cauldron.webp",
+  "w": 307,
+  "h": 384
+ },
+ "portal": {
+  "file": "portal.webp",
+  "w": 384,
+  "h": 336
+ },
+ "moonwell": {
+  "file": "moonwell.webp",
+  "w": 384,
+  "h": 340
+ },
+ "shrine": {
+  "file": "shrine.webp",
+  "w": 360,
+  "h": 384
+ },
+ "slime": {
+  "file": "slime.webp",
+  "w": 196,
+  "h": 172
+ },
+ "imp": {
+  "file": "imp.webp",
+  "w": 276,
+  "h": 184
+ },
+ "golem": {
+  "file": "golem.webp",
+  "w": 308,
+  "h": 232
+ },
+ "eliteGolem": {
+  "file": "eliteGolem.webp",
+  "w": 408,
+  "h": 380
+ },
+ "eliteImp": {
+  "file": "eliteImp.webp",
+  "w": 424,
+  "h": 400
+ },
+ "boss": {
+  "file": "boss.webp",
+  "w": 604,
+  "h": 624
+ },
+ "hero-ember": {
+  "file": "hero-ember.webp",
+  "w": 291,
+  "h": 400
+ },
+ "hero-frost": {
+  "file": "hero-frost.webp",
+  "w": 291,
+  "h": 400
+ },
+ "hero-bramble": {
+  "file": "hero-bramble.webp",
+  "w": 336,
+  "h": 396
+ },
+ "hero-vesper": {
+  "file": "hero-vesper.webp",
+  "w": 336,
+  "h": 380
+ },
+ "hero-sol": {
+  "file": "hero-sol.webp",
+  "w": 308,
+  "h": 400
+ },
+ "icon-fireball": {
+  "file": "icon-fireball.webp",
+  "w": 160,
+  "h": 155
+ },
+ "icon-flameBurst": {
+  "file": "icon-flameBurst.webp",
+  "w": 160,
+  "h": 152
+ },
+ "icon-meteor": {
+  "file": "icon-meteor.webp",
+  "w": 160,
+  "h": 152
+ },
+ "icon-iceShard": {
+  "file": "icon-iceShard.webp",
+  "w": 160,
+  "h": 155
+ },
+ "icon-frostNova": {
+  "file": "icon-frostNova.webp",
+  "w": 160,
+  "h": 152
+ },
+ "icon-blizzard": {
+  "file": "icon-blizzard.webp",
+  "w": 160,
+  "h": 152
+ },
+ "icon-venomSeed": {
+  "file": "icon-venomSeed.webp",
+  "w": 160,
+  "h": 155
+ },
+ "icon-thornTrap": {
+  "file": "icon-thornTrap.webp",
+  "w": 160,
+  "h": 155
+ },
+ "icon-overgrowth": {
+  "file": "icon-overgrowth.webp",
+  "w": 160,
+  "h": 152
+ },
+ "icon-arcaneBolt": {
+  "file": "icon-arcaneBolt.webp",
+  "w": 160,
+  "h": 155
+ },
+ "icon-blink": {
+  "file": "icon-blink.webp",
+  "w": 160,
+  "h": 155
+ },
+ "icon-voidRift": {
+  "file": "icon-voidRift.webp",
+  "w": 160,
+  "h": 152
+ },
+ "icon-lightLance": {
+  "file": "icon-lightLance.webp",
+  "w": 160,
+  "h": 152
+ },
+ "icon-radiantShield": {
+  "file": "icon-radiantShield.webp",
+  "w": 160,
+  "h": 152
+ },
+ "icon-sunburst": {
+  "file": "icon-sunburst.webp",
+  "w": 160,
+  "h": 149
+ },
+ "icon-potion": {
+  "file": "icon-potion.webp",
+  "w": 160,
+  "h": 152
+ },
+ "icon-essence": {
+  "file": "icon-essence.webp",
+  "w": 160,
+  "h": 152
+ },
+ "icon-herbs": {
+  "file": "icon-herbs.webp",
+  "w": 160,
+  "h": 149
+ },
+ "icon-flaskEmber": {
+  "file": "icon-flaskEmber.webp",
+  "w": 160,
+  "h": 155
+ },
+ "icon-flaskFrost": {
+  "file": "icon-flaskFrost.webp",
+  "w": 160,
+  "h": 155
+ },
+ "icon-flaskVenom": {
+  "file": "icon-flaskVenom.webp",
+  "w": 160,
+  "h": 155
+ },
+ "icon-flaskArcane": {
+  "file": "icon-flaskArcane.webp",
+  "w": 160,
+  "h": 152
+ },
+ "icon-chest": {
+  "file": "icon-chest.webp",
+  "w": 160,
+  "h": 155
+ },
+ "icon-dash": {
+  "file": "icon-dash.webp",
+  "w": 160,
+  "h": 152
+ },
+ "sigilStar": {
+  "file": "sigilStar.webp",
+  "w": 94,
+  "h": 94
+ },
+ "sigilFlame": {
+  "file": "sigilFlame.webp",
+  "w": 94,
+  "h": 94
+ },
+ "sigilFrost": {
+  "file": "sigilFrost.webp",
+  "w": 94,
+  "h": 94
+ },
+ "sigilLeaf": {
+  "file": "sigilLeaf.webp",
+  "w": 94,
+  "h": 94
+ },
+ "bossBroken": {
+  "file": "bossBroken.webp",
+  "w": 604,
+  "h": 624
+ },
+ "keyart": {
+  "file": "keyart.webp",
+  "w": 1536,
+  "h": 1024
+ },
+ "logo": {
+  "file": "logo.webp",
+  "w": 256,
+  "h": 256
+ },
+ "lm-circle": {
+  "file": "lm-circle.webp",
+  "w": 720,
+  "h": 684
+ },
+ "lm-bridge": {
+  "file": "lm-bridge.webp",
+  "w": 720,
+  "h": 260
+ },
+ "lm-bridgeSm": {
+  "file": "lm-bridgeSm.webp",
+  "w": 367,
+  "h": 237
+ },
+ "lm-wall": {
+  "file": "lm-wall.webp",
+  "w": 374,
+  "h": 158
+ },
+ "lm-wallCorner": {
+  "file": "lm-wallCorner.webp",
+  "w": 308,
+  "h": 221
+ },
+ "lm-log": {
+  "file": "lm-log.webp",
+  "w": 584,
+  "h": 218
+ },
+ "fx-fireball": {
+  "file": "fx-fireball.webp",
+  "w": 256,
+  "h": 127
+ },
+ "fx-iceShard": {
+  "file": "fx-iceShard.webp",
+  "w": 256,
+  "h": 127
+ },
+ "fx-venomBolt": {
+  "file": "fx-venomBolt.webp",
+  "w": 256,
+  "h": 197
+ },
+ "fx-arcaneOrb": {
+  "file": "fx-arcaneOrb.webp",
+  "w": 256,
+  "h": 194
+ },
+ "fx-lance": {
+  "file": "fx-lance.webp",
+  "w": 256,
+  "h": 202
+ },
+ "fx-voidOrb": {
+  "file": "fx-voidOrb.webp",
+  "w": 256,
+  "h": 218
+ },
+ "fx-explosion": {
+  "file": "fx-explosion.webp",
+  "w": 256,
+  "h": 256
+ },
+ "fx-frostBurst": {
+  "file": "fx-frostBurst.webp",
+  "w": 252,
+  "h": 256
+ },
+ "fx-splash": {
+  "file": "fx-splash.webp",
+  "w": 256,
+  "h": 187
+ },
+ "fx-vortex": {
+  "file": "fx-vortex.webp",
+  "w": 256,
+  "h": 203
+ },
+ "fx-starburst": {
+  "file": "fx-starburst.webp",
+  "w": 256,
+  "h": 207
+ },
+ "fx-portalRing": {
+  "file": "fx-portalRing.webp",
+  "w": 256,
+  "h": 193
+ },
+ "ground-grass": {
+  "file": "ground-grass.webp",
+  "w": 512,
+  "h": 512
+ },
+ "ground-dirt": {
+  "file": "ground-dirt.webp",
+  "w": 512,
+  "h": 512
+ },
+ "ground-stone": {
+  "file": "ground-stone.webp",
+  "w": 512,
+  "h": 512
+ },
+ "ground-moss": {
+  "file": "ground-moss.webp",
+  "w": 512,
+  "h": 512
+ },
+ "ban-victory": {
+  "file": "ban-victory.webp",
+  "w": 620,
+  "h": 378
+ },
+ "ban-escaped": {
+  "file": "ban-escaped.webp",
+  "w": 620,
+  "h": 416
+ },
+ "ban-defeated": {
+  "file": "ban-defeated.webp",
+  "w": 620,
+  "h": 416
+ },
+ "ban-slain": {
+  "file": "ban-slain.webp",
+  "w": 620,
+  "h": 424
+ },
+ "card-ember": {
+  "file": "card-ember.webp",
+  "w": 278,
+  "h": 520
+ },
+ "card-frost": {
+  "file": "card-frost.webp",
+  "w": 270,
+  "h": 520
+ },
+ "card-bramble": {
+  "file": "card-bramble.webp",
+  "w": 267,
+  "h": 520
+ },
+ "card-vesper": {
+  "file": "card-vesper.webp",
+  "w": 270,
+  "h": 520
+ },
+ "card-sol": {
+  "file": "card-sol.webp",
+  "w": 270,
+  "h": 520
+ },
+ "ach-firstEscape": {
+  "file": "ach-firstEscape.webp",
+  "w": 186,
+  "h": 200
+ },
+ "ach-champion": {
+  "file": "ach-champion.webp",
+  "w": 183,
+  "h": 200
+ },
+ "ach-wardbreaker": {
+  "file": "ach-wardbreaker.webp",
+  "w": 183,
+  "h": 200
+ },
+ "ach-wardenfall": {
+  "file": "ach-wardenfall.webp",
+  "w": 183,
+  "h": 200
+ },
+ "ach-critical": {
+  "file": "ach-critical.webp",
+  "w": 186,
+  "h": 200
+ },
+ "ach-hoarder": {
+  "file": "ach-hoarder.webp",
+  "w": 183,
+  "h": 200
+ },
+ "ach-rich": {
+  "file": "ach-rich.webp",
+  "w": 183,
+  "h": 200
+ },
+ "ach-untouched": {
+  "file": "ach-untouched.webp",
+  "w": 181,
+  "h": 200
+ },
+ "ach-allfive": {
+  "file": "ach-allfive.webp",
+  "w": 181,
+  "h": 200
+ },
+ "ach-veteran": {
+  "file": "ach-veteran.webp",
+  "w": 186,
+  "h": 200
+ },
+ "rank-apprentice": {
+  "file": "rank-apprentice.webp",
+  "w": 165,
+  "h": 220
+ },
+ "rank-adept": {
+  "file": "rank-adept.webp",
+  "w": 168,
+  "h": 220
+ },
+ "rank-hexcaster": {
+  "file": "rank-hexcaster.webp",
+  "w": 174,
+  "h": 220
+ },
+ "rank-archmage": {
+  "file": "rank-archmage.webp",
+  "w": 162,
+  "h": 220
+ },
+ "rank-grandAlchemist": {
+  "file": "rank-grandAlchemist.webp",
+  "w": 168,
+  "h": 220
+ },
+ "icon-xp": {
+  "file": "icon-xp.webp",
+  "w": 212,
+  "h": 220
+ },
+ "icon-trophy": {
+  "file": "icon-trophy.webp",
+  "w": 209,
+  "h": 220
+ },
+ "icon-defeat": {
+  "file": "icon-defeat.webp",
+  "w": 209,
+  "h": 220
+ },
+ "icon-wallet": {
+  "file": "icon-wallet.webp",
+  "w": 212,
+  "h": 220
+ },
+ "icon-portal": {
+  "file": "icon-portal.webp",
+  "w": 214,
+  "h": 220
+ },
+ "heroAnim-ember": {
+  "file": "heroAnim-ember.webp",
+  "w": 2105,
+  "h": 1680,
+  "cw": 421,
+  "ch": 280,
+  "ax": 199,
+  "ay": 273,
+  "cols": 5,
+  "body": 236,
+  "frames": [
+   "idle",
+   "stepA",
+   "stepB",
+   "dash",
+   "cast",
+   "ult",
+   "ability",
+   "hurt",
+   "item",
+   "channel",
+   "victory",
+   "down",
+   "back",
+   "front",
+   "sideR",
+   "sideL",
+   "wS",
+   "wSE",
+   "wE",
+   "wNE",
+   "wN",
+   "wNW",
+   "wW",
+   "wSW",
+   "wS2",
+   "wS3"
+  ]
+ },
+ "heroAnim-frost": {
+  "file": "heroAnim-frost.webp",
+  "w": 2105,
+  "h": 1680,
+  "cw": 421,
+  "ch": 280,
+  "ax": 199,
+  "ay": 273,
+  "cols": 5,
+  "body": 236,
+  "frames": [
+   "idle",
+   "stepA",
+   "stepB",
+   "dash",
+   "cast",
+   "ult",
+   "ability",
+   "hurt",
+   "item",
+   "channel",
+   "victory",
+   "down",
+   "back",
+   "front",
+   "sideR",
+   "sideL",
+   "wS",
+   "wSE",
+   "wE",
+   "wNE",
+   "wN",
+   "wNW",
+   "wW",
+   "wSW",
+   "wS2",
+   "wS3"
+  ]
+ },
+ "heroAnim-bramble": {
+  "file": "heroAnim-bramble.webp",
+  "w": 2105,
+  "h": 1680,
+  "cw": 421,
+  "ch": 280,
+  "ax": 199,
+  "ay": 273,
+  "cols": 5,
+  "body": 236,
+  "frames": [
+   "idle",
+   "stepA",
+   "stepB",
+   "dash",
+   "cast",
+   "ult",
+   "ability",
+   "hurt",
+   "item",
+   "channel",
+   "victory",
+   "down",
+   "back",
+   "front",
+   "sideR",
+   "sideL",
+   "wS",
+   "wSE",
+   "wE",
+   "wNE",
+   "wN",
+   "wNW",
+   "wW",
+   "wSW",
+   "wS2",
+   "wS3"
+  ]
+ },
+ "heroAnim-vesper": {
+  "file": "heroAnim-vesper.webp",
+  "w": 2105,
+  "h": 1680,
+  "cw": 421,
+  "ch": 280,
+  "ax": 199,
+  "ay": 273,
+  "cols": 5,
+  "body": 236,
+  "frames": [
+   "idle",
+   "stepA",
+   "stepB",
+   "dash",
+   "cast",
+   "ult",
+   "ability",
+   "hurt",
+   "item",
+   "channel",
+   "victory",
+   "down",
+   "back",
+   "front",
+   "sideR",
+   "sideL",
+   "wS",
+   "wSE",
+   "wE",
+   "wNE",
+   "wN",
+   "wNW",
+   "wW",
+   "wSW",
+   "wS2",
+   "wS3"
+  ]
+ },
+ "heroAnim-sol": {
+  "file": "heroAnim-sol.webp",
+  "w": 2105,
+  "h": 1680,
+  "cw": 421,
+  "ch": 280,
+  "ax": 199,
+  "ay": 273,
+  "cols": 5,
+  "body": 236,
+  "frames": [
+   "idle",
+   "stepA",
+   "stepB",
+   "dash",
+   "cast",
+   "ult",
+   "ability",
+   "hurt",
+   "item",
+   "channel",
+   "victory",
+   "down",
+   "back",
+   "front",
+   "sideR",
+   "sideL",
+   "wS",
+   "wSE",
+   "wE",
+   "wNE",
+   "wN",
+   "wNW",
+   "wW",
+   "wSW",
+   "wS2",
+   "wS3"
+  ]
+ },
+ "mon-slime-front": {
+  "file": "mon-slime-front.webp",
+  "w": 154,
+  "h": 143,
+  "rel": 1.0,
+  "scale": 0.907
+ },
+ "mon-slime-back": {
+  "file": "mon-slime-back.webp",
+  "w": 154,
+  "h": 141,
+  "rel": 0.9861,
+  "scale": 0.907
+ },
+ "mon-slime-sideR": {
+  "file": "mon-slime-sideR.webp",
+  "w": 152,
+  "h": 135,
+  "rel": 0.9443,
+  "scale": 0.907
+ },
+ "mon-slime-sideL": {
+  "file": "mon-slime-sideL.webp",
+  "w": 151,
+  "h": 136,
+  "rel": 0.9543,
+  "scale": 0.907
+ },
+ "mon-imp-front": {
+  "file": "mon-imp-front.webp",
+  "w": 192,
+  "h": 154,
+  "rel": 1.0,
+  "scale": 0.9565
+ },
+ "mon-imp-back": {
+  "file": "mon-imp-back.webp",
+  "w": 195,
+  "h": 149,
+  "rel": 0.9664,
+  "scale": 0.9565
+ },
+ "mon-imp-sideR": {
+  "file": "mon-imp-sideR.webp",
+  "w": 174,
+  "h": 152,
+  "rel": 0.9874,
+  "scale": 0.9565
+ },
+ "mon-imp-sideL": {
+  "file": "mon-imp-sideL.webp",
+  "w": 171,
+  "h": 151,
+  "rel": 0.979,
+  "scale": 0.9565
+ },
+ "mon-golem-front": {
+  "file": "mon-golem-front.webp",
+  "w": 210,
+  "h": 206,
+  "rel": 1.0,
+  "scale": 0.944
+ },
+ "mon-golem-back": {
+  "file": "mon-golem-back.webp",
+  "w": 208,
+  "h": 199,
+  "rel": 0.9644,
+  "scale": 0.944
+ },
+ "mon-golem-sideR": {
+  "file": "mon-golem-sideR.webp",
+  "w": 207,
+  "h": 214,
+  "rel": 1.0374,
+  "scale": 0.944
+ },
+ "mon-golem-sideL": {
+  "file": "mon-golem-sideL.webp",
+  "w": 203,
+  "h": 214,
+  "rel": 1.0409,
+  "scale": 0.944
+ },
+ "mon-eliteGolem-front": {
+  "file": "mon-eliteGolem-front.webp",
+  "w": 328,
+  "h": 341,
+  "rel": 1.0,
+  "scale": 0.9737
+ },
+ "mon-eliteGolem-back": {
+  "file": "mon-eliteGolem-back.webp",
+  "w": 329,
+  "h": 339,
+  "rel": 0.9933,
+  "scale": 0.9737
+ },
+ "mon-eliteGolem-sideR": {
+  "file": "mon-eliteGolem-sideR.webp",
+  "w": 333,
+  "h": 320,
+  "rel": 0.9394,
+  "scale": 0.9737
+ },
+ "mon-eliteGolem-sideL": {
+  "file": "mon-eliteGolem-sideL.webp",
+  "w": 327,
+  "h": 320,
+  "rel": 0.9377,
+  "scale": 0.9737
+ },
+ "mon-eliteImp-front": {
+  "file": "mon-eliteImp-front.webp",
+  "w": 346,
+  "h": 359,
+  "rel": 1.0,
+  "scale": 0.97
+ },
+ "mon-eliteImp-back": {
+  "file": "mon-eliteImp-back.webp",
+  "w": 345,
+  "h": 355,
+  "rel": 0.9896,
+  "scale": 0.97
+ },
+ "mon-eliteImp-sideR": {
+  "file": "mon-eliteImp-sideR.webp",
+  "w": 337,
+  "h": 374,
+  "rel": 1.0417,
+  "scale": 0.97
+ },
+ "mon-eliteImp-sideL": {
+  "file": "mon-eliteImp-sideL.webp",
+  "w": 335,
+  "h": 373,
+  "rel": 1.0399,
+  "scale": 0.97
+ },
+ "mon-boss-front": {
+  "file": "mon-boss-front.webp",
+  "w": 584,
+  "h": 590,
+  "rel": 1.0,
+  "scale": 0.875
+ },
+ "mon-boss-back": {
+  "file": "mon-boss-back.webp",
+  "w": 584,
+  "h": 587,
+  "rel": 0.9949,
+  "scale": 0.875
+ },
+ "mon-boss-sideR": {
+  "file": "mon-boss-sideR.webp",
+  "w": 590,
+  "h": 593,
+  "rel": 1.0051,
+  "scale": 0.875
+ },
+ "mon-boss-sideL": {
+  "file": "mon-boss-sideL.webp",
+  "w": 590,
+  "h": 593,
+  "rel": 1.0051,
+  "scale": 0.875
+ },
+ "flask-Ember": {
+  "file": "flask-Ember.webp",
+  "w": 104,
+  "h": 133
+ },
+ "flask-Frost": {
+  "file": "flask-Frost.webp",
+  "w": 104,
+  "h": 133
+ },
+ "flask-Venom": {
+  "file": "flask-Venom.webp",
+  "w": 104,
+  "h": 133
+ },
+ "flask-Arcane": {
+  "file": "flask-Arcane.webp",
+  "w": 104,
+  "h": 132
+ }
+}

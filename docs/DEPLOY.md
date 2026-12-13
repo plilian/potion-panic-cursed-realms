@@ -1,0 +1,76 @@
+# Build, test and deploy
+
+Requirements: Node.js ≥ 20 (tested with 24.14), npm ≥ 10. Windows, macOS and Linux.
+
+## 1. Contracts (Hardhat + FHEVM mock)
+```bash
+cd contracts
+npm ci
+npx hardhat compile
+npx hardhat test            # 34 tests on the FHEVM mock coprocessor, prints gas + HCU
+```
+
+## 2. Deploy to Sepolia
+```bash
+cd contracts
+cp .env.example .env        # fill DEPLOYER_PRIVATE_KEY, ATTESTOR_PRIVATE_KEY, ATTESTOR_ADDRESS (testnet keys only)
+npx hardhat deploy --network sepolia --tags PotionPanic
+```
+The script:
+- uses the official cUSDTMock ERC-7984 wrapper `0x4E7B06D78965594eB5EF5414c357ca21E1554491` and
+  checks it with the official Wrappers Registry `0x2f0750Bbb0A246059d80e94c454586a7F27a128e`;
+- deploys `PotionPanicRealms` and `PotionPanicSeasons`, wires them (`setSeasons`, one-time);
+- writes `web/config/deployment.sepolia.json` (addresses and tx hashes), which the server and client read.
+
+The live deployment from 2026-12-12 is Realms `0x37387976413BB555a709e650403F2d2D9cbEb259` and Seasons
+`0xb101f3FbE1A1925834f0dc84F13102c9F76e3aF5`, with the default season lengths.
+
+Short demo seasons (to show a whole season in a live demo) are a deploy-time option:
+`SEASON_WEEKLY_SECONDS=3600 SEASON_MONTHLY_SECONDS=14400`. The defaults are 7 days and 30 days, and the live
+deployment uses the defaults.
+
+Verify on Etherscan (optional):
+```bash
+npx hardhat verify --network sepolia <REALMS> <TOKEN> <ATTESTOR> 8000 1500 5000000
+npx hardhat verify --network sepolia <SEASONS> <TOKEN> <REALMS> 604800 2592000 3600 3 15 40 2
+```
+
+## 3. Browser chain adapter
+```bash
+node tools/export-abi.mjs   # after any contract change
+cd chain && npm ci && npm run build      # outputs web/chain/*
+```
+
+## 4. Game server
+```bash
+npm ci
+ATTESTOR_PRIVATE_KEY=0x... npm start     # PowerShell: $env:ATTESTOR_PRIVATE_KEY="0x..."; npm start
+```
+Environment:
+| var | default | meaning |
+|---|---|---|
+| `PORT` | 8080 | HTTP + WebSocket port |
+| `ATTESTOR_PRIVATE_KEY` | none | enables verified mode; never logged, never sent to clients |
+| `SEPOLIA_RPC_URL` | publicnode | server-side RPC |
+| `PUBLIC_SEPOLIA_RPC_URL` | publicnode | RPC given to browsers (no secret keys!) |
+| `PRIZE_ENTRY_UNITS` | 1000000 | entry per human (1.0 cUSDTMock) |
+| `MATCH_SECONDS` | 240 | match length |
+| `MAX_ROOMS` | 100 | capacity |
+
+Wallets need a secure context, so serve over HTTPS in production (any reverse proxy, e.g. Caddy
+`reverse_proxy localhost:8080`, which proxies WebSockets too). `localhost` works for development.
+
+## 5. End-to-end verified round on Sepolia (scripted)
+```bash
+cd chain
+node e2e-sepolia.mjs        # needs contracts/.env with E2E_PLAYER_A_KEY / E2E_PLAYER_B_KEY
+```
+It writes every transaction hash, the gas used and the measured latencies to `docs/sepolia-e2e.json`.
+The file in the repo is the run from 2026-12-12 against the live deployment (19 transactions).
+
+## 6. Tests
+```bash
+npm test                    # engine + server tests (node --test)
+cd contracts && npx hardhat test
+node tools/economy-sim.mjs  # economy scenarios
+```

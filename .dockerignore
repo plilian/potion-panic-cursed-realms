@@ -1,0 +1,14 @@
+node_modules
+**/node_modules
+contracts
+chain
+assets
+legacy
+screenshots
+data
+docs
+tests
+tools
+*.env
+.env
+play.html

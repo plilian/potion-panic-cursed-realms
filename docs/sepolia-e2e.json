@@ -1,0 +1,229 @@
+{
+  "network": "sepolia",
+  "contracts": {
+    "network": "sepolia",
+    "chainId": 11155111,
+    "token": "0x4E7B06D78965594eB5EF5414c357ca21E1554491",
+    "realms": "0x37387976413BB555a709e650403F2d2D9cbEb259",
+    "seasons": "0xb101f3FbE1A1925834f0dc84F13102c9F76e3aF5",
+    "attestor": "0x7CB85fF59D205B07509553bd866F95e9e7bDAb1F",
+    "deployer": "0x503278B05e6eC9dC7B80eE12828FAa2220E48bd7",
+    "realmsTx": "0x120cb0a7559b2e4bbf125a6a2a0b95860bd856c58f8625952e34f57467edc4c7",
+    "seasonsTx": "0xd7bf71abc583eac1fbda5bfec3207331b12b0643d15574a2a665ad5e0e054b82",
+    "deployedAt": "2026-12-12T16:59:16.193Z"
+  },
+  "startedAt": "2026-12-12T17:12:05.527Z",
+  "steps": [
+    {
+      "label": "A: mint mock USDT (public faucet)",
+      "hash": "0x0b187c9f2d1cf7e0395058141fb2db33992a9a9e57bc006ebf716ea360755559",
+      "url": "https://sepolia.etherscan.io/tx/0x0b187c9f2d1cf7e0395058141fb2db33992a9a9e57bc006ebf716ea360755559",
+      "gasUsed": 140980,
+      "confirmMs": 319174,
+      "block": 12323649
+    },
+    {
+      "label": "A: approve wrapper",
+      "hash": "0x5c6e2123a6df5f71c0ec2f1175fd28c25bb09d17de782a8a0e47991f9a0d03f3",
+      "url": "https://sepolia.etherscan.io/tx/0x5c6e2123a6df5f71c0ec2f1175fd28c25bb09d17de782a8a0e47991f9a0d03f3",
+      "gasUsed": 128620,
+      "confirmMs": 15665,
+      "block": 12323650
+    },
+    {
+      "label": "A: wrap into cUSDTMock (ERC-7984)",
+      "hash": "0x7b3e312daf48131e0ce96735fd7db44e4453fef9f546e8ec544d87f4bb0eaeca",
+      "url": "https://sepolia.etherscan.io/tx/0x7b3e312daf48131e0ce96735fd7db44e4453fef9f546e8ec544d87f4bb0eaeca",
+      "gasUsed": 817112,
+      "confirmMs": 21684,
+      "block": 12323652
+    },
+    {
+      "label": "B: mint mock USDT (public faucet)",
+      "hash": "0x4bab474bc2a5bee8937441fb9268a1223bd373c4f8172b48c1a883c053fca32c",
+      "url": "https://sepolia.etherscan.io/tx/0x4bab474bc2a5bee8937441fb9268a1223bd373c4f8172b48c1a883c053fca32c",
+      "gasUsed": 140980,
+      "confirmMs": 10934,
+      "block": 12323653
+    },
+    {
+      "label": "B: approve wrapper",
+      "hash": "0x7b0e62960093f9836844dd164b8aefccff78812a200b1cc2596c3de616c1ceda",
+      "url": "https://sepolia.etherscan.io/tx/0x7b0e62960093f9836844dd164b8aefccff78812a200b1cc2596c3de616c1ceda",
+      "gasUsed": 128620,
+      "confirmMs": 15921,
+      "block": 12323654
+    },
+    {
+      "label": "B: wrap into cUSDTMock (ERC-7984)",
+      "hash": "0xb88f298afa33cfe07755c0880df72be026182339ac86c98ad8380749754efd6e",
+      "url": "https://sepolia.etherscan.io/tx/0xb88f298afa33cfe07755c0880df72be026182339ac86c98ad8380749754efd6e",
+      "gasUsed": 817112,
+      "confirmMs": 12540,
+      "block": 12323655
+    },
+    {
+      "label": "A: joinRealm (+deposit +session key)",
+      "hash": "0x2bf31d58c28638843a6fbe47db747e1f05aa276f8f204c87e0fea9db0b17a59a",
+      "url": "https://sepolia.etherscan.io/tx/0x2bf31d58c28638843a6fbe47db747e1f05aa276f8f204c87e0fea9db0b17a59a",
+      "gasUsed": 2737889,
+      "confirmMs": 20763,
+      "block": 12323657
+    },
+    {
+      "label": "B: joinRealm (+deposit +session key)",
+      "hash": "0x4cb38c39cf16ac9f850694b855e9a5763de31d255b2d30ae07b26512a2165d22",
+      "url": "https://sepolia.etherscan.io/tx/0x4cb38c39cf16ac9f850694b855e9a5763de31d255b2d30ae07b26512a2165d22",
+      "gasUsed": 2190901,
+      "confirmMs": 22688,
+      "block": 12323659
+    },
+    {
+      "label": "confirmDeposit #0 (KMS proof)",
+      "hash": "0x8d08838a39ce9c8b08b1bd4dfd99b6cefb34cbcd94b74dfe99b72a95dd75ba6d",
+      "url": "https://sepolia.etherscan.io/tx/0x8d08838a39ce9c8b08b1bd4dfd99b6cefb34cbcd94b74dfe99b72a95dd75ba6d",
+      "gasUsed": 388411,
+      "confirmMs": 11971,
+      "block": 12323660
+    },
+    {
+      "label": "confirmDeposit #1 (KMS proof)",
+      "hash": "0xba147e04b42fb6a4b8b3c21bf127566e7582a42f6d6821626d031b2233c050d0",
+      "url": "https://sepolia.etherscan.io/tx/0xba147e04b42fb6a4b8b3c21bf127566e7582a42f6d6821626d031b2233c050d0",
+      "gasUsed": 390245,
+      "confirmMs": 16756,
+      "block": 12323662
+    },
+    {
+      "label": "slot 0: openChest 0 (encrypted loot)",
+      "hash": "0x5cb84a33a35305dc599e2754e5c77a9eb4950221026c8491882a4ac81da00a83",
+      "url": "https://sepolia.etherscan.io/tx/0x5cb84a33a35305dc599e2754e5c77a9eb4950221026c8491882a4ac81da00a83",
+      "gasUsed": 831694,
+      "confirmMs": 14833,
+      "block": 12323663
+    },
+    {
+      "label": "slot 0: openChest 1 (encrypted loot)",
+      "hash": "0xb56afeb1fc002da40642ae190f20b144e1f75cc25713991ac0e76e9edd302524",
+      "url": "https://sepolia.etherscan.io/tx/0xb56afeb1fc002da40642ae190f20b144e1f75cc25713991ac0e76e9edd302524",
+      "gasUsed": 725520,
+      "confirmMs": 11230,
+      "block": 12323664
+    },
+    {
+      "label": "slot 1: openChest 2 (encrypted loot)",
+      "hash": "0x0232c34cf91129843d2d5db61a1600f94af9a8467ff5022c7f15b639ef956aab",
+      "url": "https://sepolia.etherscan.io/tx/0x0232c34cf91129843d2d5db61a1600f94af9a8467ff5022c7f15b639ef956aab",
+      "gasUsed": 831714,
+      "confirmMs": 11678,
+      "block": 12323665
+    },
+    {
+      "label": "slot 0: castHex -> target 5 (encrypted)",
+      "hash": "0x43e2fd7c7518f707bec09fecf4dcbc8b6b436bfd1afea3340b621bf8cf944874",
+      "url": "https://sepolia.etherscan.io/tx/0x43e2fd7c7518f707bec09fecf4dcbc8b6b436bfd1afea3340b621bf8cf944874",
+      "gasUsed": 1624131,
+      "confirmMs": 17844,
+      "block": 12323668
+    },
+    {
+      "label": "slot 1: castHex -> target 4 (encrypted)",
+      "hash": "0x2afbfd32e69cdf9865e763f0f56cdeece914528b2ab7030437088b56c7b0c719",
+      "url": "https://sepolia.etherscan.io/tx/0x2afbfd32e69cdf9865e763f0f56cdeece914528b2ab7030437088b56c7b0c719",
+      "gasUsed": 2298233,
+      "confirmMs": 7750,
+      "block": 12323670
+    },
+    {
+      "label": "slot 0: castHex -> target 6 (encrypted)",
+      "hash": "0x1148ece3633bf53ee9b9722b3b204f3d05545771dcbe209296c5ae99428097e9",
+      "url": "https://sepolia.etherscan.io/tx/0x1148ece3633bf53ee9b9722b3b204f3d05545771dcbe209296c5ae99428097e9",
+      "gasUsed": 1624159,
+      "confirmMs": 16214,
+      "block": 12323672
+    },
+    {
+      "label": "finalize (encrypted argmax: prize + arena)",
+      "hash": "0x3688d0c907042a18f6f299da5773548d8631870fe2e4060058207f4c045fdd47",
+      "url": "https://sepolia.etherscan.io/tx/0x3688d0c907042a18f6f299da5773548d8631870fe2e4060058207f4c045fdd47",
+      "gasUsed": 3652546,
+      "confirmMs": 12636,
+      "block": 12323674
+    },
+    {
+      "label": "publishResults (KMS-verified winners)",
+      "hash": "0x5b49b26b3fb941dfea00cc4bca51c1444e5e74b20696c3de8162efb7904e0905",
+      "url": "https://sepolia.etherscan.io/tx/0x5b49b26b3fb941dfea00cc4bca51c1444e5e74b20696c3de8162efb7904e0905",
+      "gasUsed": 2523510,
+      "confirmMs": 6674,
+      "block": 12323675
+    },
+    {
+      "label": "claimPrize (confidential transfer)",
+      "hash": "0x6590dfa8283000d12c123ce5f226a2ef2f340f0ce1d4de11b00ee3d8e5bd27d7",
+      "url": "https://sepolia.etherscan.io/tx/0x6590dfa8283000d12c123ce5f226a2ef2f340f0ce1d4de11b00ee3d8e5bd27d7",
+      "gasUsed": 1065661,
+      "confirmMs": 10730,
+      "block": 12323676
+    }
+  ],
+  "latencies": {
+    "depositOk": [
+      4199,
+      3191
+    ],
+    "encrypt": [
+      17539,
+      10247,
+      7482
+    ],
+    "hexResult": [
+      3726,
+      5091,
+      2933
+    ],
+    "userDecrypt": [
+      4768
+    ],
+    "winners": [
+      3198
+    ]
+  },
+  "realmId": "0x36fdc2537411f3002b7cff3373d0d34ac955487c1ab79c42eec53e9006a60f95",
+  "hexes": [
+    {
+      "slot": 0,
+      "target": 5,
+      "tier": "NORMAL",
+      "published": 1,
+      "totalMs": 39127
+    },
+    {
+      "slot": 1,
+      "target": 4,
+      "tier": "NORMAL",
+      "published": 1,
+      "totalMs": 23117
+    },
+    {
+      "slot": 0,
+      "target": 6,
+      "tier": "CRITICAL",
+      "published": 2,
+      "totalMs": 26652
+    }
+  ],
+  "playerAPrivateView": "decrypted locally by player A only (values not published)",
+  "result": {
+    "status": 4,
+    "prizeWinnerSlot": 1,
+    "arenaWinnerSlot": 1,
+    "prizeAmount": "1600000"
+  },
+  "winnerBalanceCheck": {
+    "prize": "1600000",
+    "received": "1600000",
+    "ok": true
+  },
+  "finishedAt": "2026-12-12T17:23:29.590Z"
+}
