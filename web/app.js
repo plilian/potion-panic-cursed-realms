@@ -2010,7 +2010,8 @@
   $('toMenu').onclick = () => { local = null; leaveNetwork(); if (PV) PV.reset(); setScene('menu'); };
   $('spectateLeave').onclick = () => {
     if (local) { local = null; clearInterval(localTimer); setScene('menu'); return; }
-    send({ t: 'leave' }); setScene('menu');
+    // a Verified Match you leave early still gets settled: the chain layer finishes it in the background
+    send({ t: 'leave' }); if (PV) PV.reset(); setScene('menu');
   };
 
   // ============================================================ RENDER ==

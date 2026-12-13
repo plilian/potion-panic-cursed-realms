@@ -1,1 +1,1 @@
-import "./adapter-BEexszbG.js";
+import "./adapter-3-gZ6c4r.js";

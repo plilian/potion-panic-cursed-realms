@@ -63,6 +63,8 @@ function createServer(options = {}) {
     return Object.assign({
       'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY',
       'content-security-policy': cfg.csp, 'permissions-policy': 'camera=(), microphone=(), geolocation=()',
+      // cross-origin isolation lets the Zama SDK prove encrypted inputs on several threads (single-threaded without it)
+      'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp',
     }, extra);
   }
   function json(res, status, data) {

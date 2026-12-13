@@ -425,6 +425,7 @@ async function castHex(realmId, att, element) {
   const s = loadSession(realmId);
   if (!s) throw new Error("Session key missing for this realm");
   const t0 = performance.now();
+  if (s.warm) await s.warm;
   const enc = await s.sdk.encrypt({
     values: [{ value: BigInt(element & 3), type: "euint8" }],
     contractAddress: state.cfg.realms,
@@ -444,6 +445,19 @@ async function castHex(realmId, att, element) {
     } catch {}
   }
   return { hash: tx.hash, handle, encryptMs: Math.round(tEnc - t0), txMs: Math.round(performance.now() - tEnc) };
+}
+
+/** Starts the encryption machinery (the FHE public key download and the proving threads) right after joining,
+ *  so the first Hex Flask does not wait for it. One throwaway encryption, never sent to the chain. */
+const warmed = new Set();
+function warmEncryption(realmId) {
+  const s = loadSession(realmId);
+  if (!s || warmed.has(realmId)) return;
+  warmed.add(realmId);
+  s.warm = s.sdk
+    .encrypt({ values: [{ value: 0n, type: "euint8" }], contractAddress: state.cfg.realms, userAddress: s.account.address })
+    .catch(() => {})
+    .then(() => (s.warm = null));
 }
 
 async function openChest(realmId, att) {
@@ -691,6 +705,7 @@ window.PotionChain = {
   closeStaleRealm,
   sweepSession,
   proofHistory,
+  warmEncryption,
   hasSession: (realmId) => Boolean(state.cfg && loadSession(realmId)),
   sessionAddress: (realmId) => loadSession(realmId)?.account.address || null,
   seasonOverview,

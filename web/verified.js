@@ -306,9 +306,9 @@
       <p>Entry <b>${fmtUnits(r.roster.entry)}</b> test cUSDTMock (confidential) + <b>${SESSION_BUDGET_ETH}</b> Sepolia ETH for your one-match session key (unused gas can be returned).
       Pool = only the human deposits. NPCs never pay or win money. If funding fails, everyone is refunded.</p>
       <ul class="v-list">${rows.join('')}</ul>
-      <p class="muted small">Status: ${esc(info ? STATUS[info.status] : 'Funding')} · realm ${esc(short(r.realmId))}</p>
+      <p class="muted small">Status: ${esc(info ? STATUS[info.statusCode] : 'Funding')} · realm ${esc(short(r.realmId))}</p>
       ${!r.joined ? `<button class="primary" data-act="join" ${st.busy ? 'disabled' : ''}>Join &amp; deposit (1 confirmation)</button>` : ''}
-      ${info && info.status === 1 && Date.now() / 1000 > r.roster.joinDeadline ? '<button class="ghost" data-act="cancelFunding">Cancel &amp; refund</button>' : ''}
+      ${info && info.statusCode === 1 && Date.now() / 1000 > r.roster.joinDeadline ? '<button class="ghost" data-act="cancelFunding">Cancel &amp; refund</button>' : ''}
       ${st.busy ? `<p class="v-busy">⏳ ${esc(st.busy)}…</p>` : ''}${st.error ? `<p class="v-err">${esc(st.error)}</p>` : ''}</div>`;
   }
 
@@ -332,6 +332,7 @@
       step('joined', { hash: res.hash });
       evidence('join', { label: r.funded ? 'Joined + deposited (encrypted transfer)' : 'Joined verified realm', hash: res.hash, sessionKey: res.sessionKey });
       feed('join', 'You joined the realm', 'Your only wallet pop-up. A session key signs the rest.', res.hash, 'ok');
+      try { c.warmEncryption(r.realmId); } catch {} // the first Hex Flask then needs no key download
       if (r.funded) pollFunding();
       else privateLoop();
       closeLeftovers(); // your unfinished earlier match, if any, is closed now with the new session key
@@ -365,7 +366,8 @@
           evidence('finalize', { label: `Finalized your earlier match from ${when}`, hash: fin.hash });
           for (let i = 0; i < 20; i++) {
             const inf = await c.realmInfo(o.realmId);
-            if (inf.status !== 3) break;
+            if (inf.statusCode === 2 && i < 6) { await new Promise((res) => setTimeout(res, 3000)); continue; } // the RPC has not seen the finalize yet
+            if (inf.statusCode !== 3) break;
             try { const pub = await c.publishResults(o.realmId, via); evidence('publish', { label: `Published the winners of your earlier match from ${when}`, hash: pub.hash }); break; }
             catch { await new Promise((res) => setTimeout(res, 5000)); }
           }
@@ -400,14 +402,14 @@
     const r = st.realm;
     while (st.realm === r && !r.started) {
       const info = await refreshRealm();
-      if (info && info.status === 1 && info.joinedMask & ~info.confirmedMask) {
+      if (info && info.statusCode === 1 && info.joinedMask & ~info.confirmedMask) {
         // anyone may relay the KMS proof of a deposit check; do it for everyone that is waiting
         try {
           const done = await st.chain.confirmDeposits(r.realmId);
           for (const d of done) evidence('deposit', { label: `Wizard ${d.slot + 1}'s deposit verified by KMS proof: ${d.ok ? 'OK' : 'FAILED → refunds'}`, hash: d.hash });
         } catch (e) { /* the relayer may not have the decryption yet; retry */ }
       }
-      if (info && info.status >= 2) break;
+      if (info && info.statusCode >= 2) break;
       await new Promise((res) => setTimeout(res, 5000));
     }
   }
@@ -456,7 +458,12 @@
     feed(`h${att.actionId}`, `Hex Flask at ${who}`, 'Element encrypted in your browser · sending to Sepolia', null, 'wait');
     try {
       // the element comes from this browser (the server is never told it), then it is encrypted for Sepolia
-      const mine = window.Game && Game.hexElement ? Game.hexElement(att.actionId) : null;
+      // the signed permission can arrive a moment before the game snapshot that records the throw: wait for it
+      let mine = null;
+      for (let i = 0; i < 40 && mine == null; i++) {
+        mine = window.Game && Game.hexElement ? Game.hexElement(att.actionId) : null;
+        if (mine == null) await new Promise((res) => setTimeout(res, 100));
+      }
       if (mine == null) throw new Error('this browser has no record of that throw (reconnected?), so nothing was sent');
       const res = await st.chain.castHex(r.realmId, att, mine);
       feed(`h${att.actionId}`, `Hex Flask at ${who}`, 'On Sepolia · Zama KMS is decrypting the result (about 30 s)', res.hash, 'wait');
@@ -508,10 +515,10 @@
     const pause = (ms) => new Promise((res) => setTimeout(res, ms));
     try {
       let info = await info_();
-      if (info && info.status === 2 && !manual) await pause(1500 + r.slot * 4000); // stagger: not every client at once
+      if (info && info.statusCode === 2 && !manual) await pause(1500 + r.slot * 4000); // stagger: not every client at once
       for (let i = 0; i < 6; i++) {
         info = await info_();
-        if (!info || info.status !== 2) break;
+        if (!info || info.statusCode !== 2) break;
         try {
           const res = await st.chain.finalize(r.realmId, r.report);
           evidence('finalize', { label: 'Finalized: encrypted scoring + encrypted argmax', hash: res.hash });
@@ -526,7 +533,8 @@
       }
       for (let i = 0; i < 40; i++) {
         info = await info_();
-        if (!info || info.status !== 3) break;
+        if (info && info.statusCode === 2 && i < 8) { await pause(3000); continue; } // a load-balanced RPC can lag behind the finalize receipt
+        if (!info || info.statusCode !== 3) break;
         try {
           const res = await st.chain.publishResults(r.realmId);
           evidence('publish', { label: `Winners published with KMS proof (prize: Wizard ${res.prize + 1}, champion: Wizard ${res.arena + 1})`, hash: res.hash });
@@ -541,7 +549,7 @@
       if (r === st.realm) renderJudge();
       loadSeasons();
       // settled on chain: forget the kept report and send the session key's unused test ETH back, no click needed
-      if (info && info.status >= 4) {
+      if (info && info.statusCode >= 4) {
         try { localStorage.removeItem('pp.report.' + r.realmId); } catch {}
         if (!r.swept) await sweepRealm(r);
       }
@@ -564,14 +572,14 @@
     const tiles = [];
     let notes = '', buttons = '';
     if (info) {
-      tiles.push(['Realm', STATUS[info.status]]);
-      if (info.status === 4) {
+      tiles.push(['Realm', STATUS[info.statusCode]]);
+      if (info.statusCode === 4) {
         tiles.push(['Winner', who(info.arenaWinner), info.arenaWinner === me ? 'gold' : '']);
         if (r.funded) tiles.push(['Prize to', who(info.prizeWinner), info.prizeWinner === me ? 'gold' : '']);
         if (r.funded && info.prizeWinner === me && !r.claimed) buttons += '<button class="primary" data-act="claimPrize">Claim prize</button>';
         notes += '<p class="vj-note"><b>The winner was picked on chain from 4 encrypted scores.</b> Only the winning seat was ever decrypted. Each wizard can read their own score and nobody else\'s, not even our server.</p>';
       }
-      if ((info.status === 5 || info.status === 6) && r.funded && !r.claimed && info.confirmedMask & (1 << me)) buttons += '<button class="primary" data-act="claimRefund">Claim refund</button>';
+      if ((info.statusCode === 5 || info.statusCode === 6) && r.funded && !r.claimed && info.confirmedMask & (1 << me)) buttons += '<button class="primary" data-act="claimRefund">Claim refund</button>';
       if (r.myScore != null) tiles.push(['Your score', String(r.myScore), 'violet', 'only you can read it']);
     }
     tiles.push(['Transactions', String(st.evidence.filter((e) => e.hash).length)]);
@@ -595,8 +603,8 @@
     if (r.joined) {
       // the key pays for finalize and publish, so its gas goes back only once the realm is settled or closed
       if (r.swept) buttons += `<span class="vj-ok">${r.swept.empty ? 'Session key is empty' : `Returned ${r.swept.eth.toFixed(4)} Sepolia ETH`}</span>`;
-      else if (info && info.status >= 4) buttons += `<button class="ghost" data-act="sweep" ${st.busy ? 'disabled' : ''}>${st.busy && /session gas/.test(st.busy) ? 'Returning…' : 'Return unused session gas'}</button>`;
-      if (r.report && info && (info.status === 2 || info.status === 3)) buttons += '<button class="ghost" data-act="finalize">Finalize / publish now</button>';
+      else if (info && info.statusCode >= 4) buttons += `<button class="ghost" data-act="sweep" ${st.busy ? 'disabled' : ''}>${st.busy && /session gas/.test(st.busy) ? 'Returning…' : 'Return unused session gas'}</button>`;
+      if (r.report && info && (info.statusCode === 2 || info.statusCode === 3)) buttons += '<button class="ghost" data-act="finalize">Finalize / publish now</button>';
     }
     el.innerHTML = `<div class="res-h">Verification evidence</div>
       <p class="vj-lead">Realm ${esc(short(r.realmId))} on Sepolia · ${r.funded ? 'Prize Match' : 'Verified Match'}. Every line below links to a real transaction.</p>
@@ -737,7 +745,7 @@
     },
     reset() {
       // a joined realm that is not settled yet keeps being finished in the background
-      if (st.realm && st.realm.joined && !(st.realm.info && st.realm.info.status >= 4)) { st.left = [st.realm, ...st.left].slice(0, 4); if (!st.realm.finalizing) finishInBackground(st.realm); }
+      if (st.realm && st.realm.joined && !(st.realm.info && st.realm.info.statusCode >= 4)) { st.left = [st.realm, ...st.left].slice(0, 4); if (!st.realm.finalizing) finishInBackground(st.realm); }
       st.realm = null; st.priv = null; st.evidence = []; st.feed = []; renderHud(); renderFunding(); renderJudge(); },
     connect: () => actions.connect(),
     /** The wallet sign-in doubles as the game login: the profile page uses this session token. */
