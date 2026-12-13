@@ -1327,6 +1327,25 @@ html, body { font-synthesis: none; }
 .pf-history li { grid-template-columns: 52px minmax(0, 1fr) 170px 54px 54px 70px 64px; }
 .pf-xp { font-family: var(--display); font-size: 14px; color: #d9b8ff; text-align: right; }
 .pf-note { font-size: 12px; margin-top: 12px; text-align: center; }
+/* seasons: three sealed places, your own line, last season's revealed top 3 */
+.pf-season-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.pf-season { display: flex; flex-direction: column; gap: 6px; padding: 12px 18px 14px; border: 0 solid transparent; border-image: var(--a-ui-iconBtn) 48 fill / 14px / 0 stretch; }
+.pf-season-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.pf-season-head b { font-family: var(--display); font-size: 17px; color: #ffd98a; text-shadow: var(--ink-shadow); }
+.pf-season-head span, .pf-season-sub, .pf-last small { font-size: 12px; color: #a9c6ba; }
+.pf-top3, .pf-last ol { list-style: none; margin: 2px 0 0; padding: 0; display: grid; gap: 3px; }
+.pf-top3 li, .pf-last li { display: flex; align-items: center; gap: 10px; padding: 4px 8px; border-radius: 8px; background: rgba(0, 0, 0, .18); font-size: 13px; }
+.pf-top3 .pos, .pf-last .pos { flex: none; min-width: 22px; height: 22px; padding: 0 6px; display: grid; place-items: center; border-radius: 99px; font-size: 12px; font-weight: 800; color: #ffd98a; background: rgba(255, 217, 138, .16); }
+.pf-top3 li.sealed b { flex: 1; color: #8fa79c; font-weight: 700; letter-spacing: .08em; }
+.pf-top3 li em, .pf-last li em { font-style: normal; font-weight: 700; color: #ffd98a; }
+.pf-top3 li.me { flex-wrap: wrap; background: rgba(242, 200, 107, .12); border: 1px solid rgba(242, 200, 107, .35); }
+.pf-top3 li.me small { flex: 1; color: #a9c6ba; }
+.pf-top3 li.me .pts { color: #ffd98a; }
+.pf-last li b { flex: 1; }
+.pf-last li.mine { border: 1px solid rgba(242, 200, 107, .5); }
+.pf-season .pf-btn { align-self: flex-start; margin-top: 4px; }
+.pf-season-busy { text-align: center; margin-top: 8px; }
+@media (max-width: 760px) { .pf-season-grid { grid-template-columns: 1fr; } }
 @media (max-width: 760px) {
   .pf-top { grid-template-columns: 1fr; justify-items: center; text-align: center; gap: 8px; }
   .pf-top .res-portrait img { width: 96px; }
@@ -1692,6 +1711,30 @@ body.touch .ctl-h { display: none; }
   .tip-tx b { font-size: 13px; } .tip-tx span { font-size: 11px; line-height: 1.35; }
 }
 
+/* Touch Settings button: the top right corner on phones (the wizards panel is hidden there); wider screens put
+   it just left of that panel (placeXray in app.js). The queue strip owns the top of the camp, so it hides there. */
+#touch .tmenu { position: absolute; top: 8px; right: 8px; width: 42px; height: 42px; padding: 0; pointer-events: auto; touch-action: manipulation; }
+#touch .tmenu svg { width: 20px; height: 20px; }
+body.in-camp #touch .tmenu { display: none; }
+/* Phones hide the flask bar, so the four Hex Flasks stand in a column at the right edge: above the minimap when
+   CAST is hidden (auto cast), straight above the buttons when CAST makes the block taller than the minimap. */
+.tbtns .tflasks { display: none; position: absolute; right: 0; bottom: calc(100% + 131px); flex-direction: column; gap: 6px; }
+.tbtns.manual .tflasks { bottom: calc(100% + 8px); }
+@media (max-width: 760px) { body.touch .tbtns .tflasks { display: flex; } }
+.tbtns .tflasks button { width: 36px; height: 36px; padding: 0; display: grid; place-items: center; touch-action: none;
+  background: radial-gradient(circle, color-mix(in srgb, var(--e) 55%, transparent) 0 56%, transparent 60%), var(--a-ui-round) center / contain no-repeat; }
+.tbtns .tflasks button img { width: 24px; height: 24px; pointer-events: none; }
+.tbtns .tflasks button.sel { filter: drop-shadow(0 0 6px var(--e)); }
+.tbtns .tflasks button.on { transform: scale(.92); }
+.tbtns .tflasks.cool button { filter: saturate(.45) brightness(.8); }
+/* a verified button waits while the wallet check runs */
+.mode:disabled { opacity: .7; cursor: progress; }
+/* "Join in wallet" in the docked queue card: as small as Cancel next to it */
+@media (max-width: 1199px) { #queue.docked #queueJoin { padding: 4px 18px; font-size: 12px; min-height: 0; height: 30px; } }
+@media (max-width: 760px), (pointer: coarse) { #queue.docked #queueJoin { height: 26px; min-width: 0; min-height: 0; padding: 0 8px; font-size: 10.5px; } }
+/* dialogs take keyboard focus when they open; the full-screen backdrop itself needs no ring */
+.modal:focus { outline: none; }
+
 </style>
 </head>
 <body>
@@ -1749,7 +1792,7 @@ body.touch .ctl-h { display: none; }
           <p class="mode-cap" id="capVerified">Free · encrypted on Sepolia · gas only</p>
           <button class="mode primary chain" id="modePrize" aria-describedby="capPrize"><b><i class="mi trophy" aria-hidden="true"></i>Prize Match</b></button>
           <p class="mode-cap" id="capPrize">2+ wallets · test-token entry</p>
-          <p class="mode-sub">Weaknesses, loot and scores stay encrypted; every result is checked on chain. <button class="link" id="openJudge" type="button">Judging? Start here</button></p>
+          <p class="mode-sub">Weaknesses, loot and scores stay encrypted; flask results, loot and the winner are checked on chain. <button class="link" id="openJudge" type="button">Judging? Start here</button></p>
           <div class="mode-label"><span>Practice · no wallet</span></div>
           <button class="mode practice" id="modePractice"><b>Play</b><small>vs 3 NPC wizards · instant</small></button>
           <p class="mode-sub">Starts with a short <button class="link" id="openCamp" type="button">training camp</button> you can skip.</p>
@@ -1758,7 +1801,7 @@ body.touch .ctl-h { display: none; }
             <div class="more-body">
               <button class="mode" id="modeQuick"><b>Quick Play</b><small>Online · NPCs fill empty seats</small></button>
               <button class="mode" id="modeFriends"><b>Play with Friends</b><small>Private realm · invite link</small></button>
-              <div class="join-row"><input id="joinCode" maxlength="6" placeholder="INVITE CODE" autocomplete="off" spellcheck="false"><button id="joinBtn" class="ghost">Join</button></div>
+              <div class="join-row"><input id="joinCode" maxlength="6" placeholder="INVITE CODE" aria-label="Invite code" autocomplete="off" spellcheck="false"><button id="joinBtn" class="ghost">Join</button></div>
             </div>
           </details>
         </div>
@@ -1779,7 +1822,7 @@ body.touch .ctl-h { display: none; }
       <p id="queueNote" class="muted">Empty slots are filled by rival NPC wizards.</p>
       <ol id="queueStages" class="queue-stages"></ol>
       <div id="inviteBox" class="invite" hidden><span>Invite code</span><b id="inviteCode">······</b><button id="copyInvite" class="ghost">Copy link</button></div>
-      <div class="row"><button id="hostStart" class="primary" hidden>Start now</button><button id="queueCancel" class="ghost">Cancel</button></div>
+      <div class="row"><button id="hostStart" class="primary" hidden>Start now</button><button id="queueJoin" class="ghost" type="button" hidden>Join in wallet</button><button id="queueCancel" class="ghost">Cancel</button></div>
     </div>
   </section>
 
@@ -1839,7 +1882,9 @@ body.touch .ctl-h { display: none; }
         <button data-act="dash">DASH</button>
         <button data-act="ult">ULT</button>
         <button data-act="heal">H</button>
+        <div id="tflasks" class="tflasks" role="group" aria-label="Hex Flasks"></div>
       </div>
+      <button id="touchMenu" class="round-btn tmenu" type="button" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8zm8.3 4.6-1.9.4a6.6 6.6 0 0 1-.7 1.7l1.1 1.6-1.9 1.9-1.6-1.1a6.6 6.6 0 0 1-1.7.7l-.4 1.9h-2.6l-.4-1.9a6.6 6.6 0 0 1-1.7-.7l-1.6 1.1-1.9-1.9 1.1-1.6a6.6 6.6 0 0 1-.7-1.7l-1.9-.4v-2.6l1.9-.4c.2-.6.4-1.2.7-1.7L4.6 7.3l1.9-1.9 1.6 1.1c.5-.3 1.1-.5 1.7-.7l.4-1.9h2.6l.4 1.9c.6.2 1.2.4 1.7.7l1.6-1.1 1.9 1.9-1.1 1.6c.3.5.5 1.1.7 1.7l1.9.4z" fill="currentColor" fill-rule="evenodd"/></svg></button>
     </div>
     <div id="fps" class="fps" hidden></div>
   </section>
@@ -1867,7 +1912,7 @@ body.touch .ctl-h { display: none; }
   </section>
 
   <!-- ============================= MODALS ============================= -->
-  <div id="modal-settings" class="modal" hidden><div class="card">
+  <div id="modal-settings" class="modal" role="dialog" aria-modal="true" aria-label="Settings" tabindex="-1" hidden><div class="card">
     <h3>Settings</h3>
     <label class="slider">Master volume <input type="range" min="0" max="100" data-vol="master"></label>
     <label class="slider">Music &amp; ambience <input type="range" min="0" max="100" data-vol="music"></label>
@@ -1880,9 +1925,9 @@ body.touch .ctl-h { display: none; }
     <h4 class="help-h ctl-h">Controls</h4>
     <p class="muted small ctl-note">Click an action, then press a key or a mouse button. Esc cancels.</p>
     <div id="ctlList" class="ctl-list"></div>
-    <div class="row"><button class="ghost" id="ctlReset" type="button">Reset to default keys</button><button class="primary" data-close>Done</button></div>
+    <div class="row"><button class="ghost" id="ctlReset" type="button">Reset to default keys</button><button class="ghost" id="leaveMatch" type="button" hidden>Leave match</button><button class="primary" data-close>Done</button></div>
   </div></div>
-  <div id="modal-help" class="modal" hidden><div class="card wide">
+  <div id="modal-help" class="modal" role="dialog" aria-modal="true" aria-label="How to play" tabindex="-1" hidden><div class="card wide">
     <h3>How to play</h3>
     <div id="helpBrief"></div>
     <h4 class="help-h">Controls</h4>
@@ -1892,16 +1937,16 @@ body.touch .ctl-h { display: none; }
     <p class="muted small help-auto">Prefer fewer buttons? Turn on <b>Simple controls</b> in Settings: your wizard aims, casts and heals by itself.</p>
     <div class="row"><button class="primary" data-close>Got it</button></div>
   </div></div>
-  <div id="walletGuide" class="modal wallet-guide" hidden><div class="card">
+  <div id="walletGuide" class="modal wallet-guide" role="dialog" aria-modal="true" aria-label="Your wallet, step by step" tabindex="-1" hidden><div class="card">
     <h3>Your wallet, step by step</h3>
     <p class="muted small">Three short requests, then you just play. Sepolia testnet only, never real money.</p>
     <ol id="wgSteps" class="wg-steps"></ol>
     <p id="wgNow" class="wg-now" aria-live="polite"></p>
     <div class="row"><button class="primary" id="wgRetry" hidden>Try again</button><button class="ghost" id="wgHide">Hide</button></div>
   </div></div>
-  <div id="modal-judge" class="modal" hidden><div class="card wide judge-card">
+  <div id="modal-judge" class="modal" role="dialog" aria-modal="true" aria-label="Judging? Start here" tabindex="-1" hidden><div class="card wide judge-card">
     <h3>Judging? Start here</h3>
-    <p class="judge-lead"><b>On a normal blockchain anyone could read the boss's weakness, every chest and every score. Here nobody can: not players, not us, not our server. Every result is still checked on chain.</b></p>
+    <p class="judge-lead"><b>On a normal blockchain anyone could read the boss's weakness, every chest and every score. Here nobody can: not players, not us, not our server. Flask results, chest loot and the winner are still computed and checked on chain.</b></p>
     <h4 class="help-h">1 · See why it needs encryption (1 minute, no wallet)</h4>
     <p>Press <b>Play</b>, skip the training, and once the match starts press <kbd>T</kbd>. The <b>transparent chain</b> view prints what a public chain would leak: every monster's weakness, the loot in every chest, what each rival carries. With that, the game is solved. In a Verified Match those values never reach your browser.</p>
     <h4 class="help-h">2 · Play a Verified Match on Sepolia (about 5 minutes)</h4>
@@ -1910,14 +1955,14 @@ body.touch .ctl-h { display: none; }
       <li>Press <b>Verified Match</b>. While you warm up in the camp, confirm the single wallet pop-up. After that the session key signs everything, so there are no pop-ups mid-fight.</li>
       <li>Throw a Hex Flask (<kbd data-key="flask">E</kbd> near an elite or the Warden). The element is encrypted in your browser; the result comes back in <b>about 30 seconds</b> while Zama's KMS decrypts it. The panel on the left shows each step with its Sepolia transaction.</li>
       <li>Open a chest. The loot is drawn on chain and only you can read it.</li>
-      <li>At the end, the results screen lists every transaction and shows the winner was picked from encrypted scores. The shield button in the top bar (<b>On-chain proof</b>) lists every match your wallet played, read straight from Sepolia.</li>
+      <li>At the end, the results screen lists every transaction and how the winner was picked (when two or more wizards escape, by comparing their encrypted scores). The shield button in the top bar (<b>On-chain proof</b>) lists every match your wallet played, read straight from Sepolia.</li>
     </ol>
     <p class="muted small">This project is not audited, endorsed or operated by Zama. Use at your own risk.</p>
-    <p class="muted small">Prize Matches need two people with wallets and test cUSDTMock. A full funded round was played on Sepolia with scripts; its 19 transactions are linked in the README.</p>
+    <p class="muted small">Prize Matches need two people with wallets and test cUSDTMock. A full funded round was run on Sepolia by script; its 19 transactions are linked in the README.</p>
     <div class="row"><button class="primary" data-close>Got it</button></div>
   </div></div>
-  <div id="modal-proof" class="modal" hidden><div class="card wide proof-card"><h3>On-chain proof</h3><div id="proofBody"></div><div class="row"><button class="primary" data-close>Close</button></div></div></div>
-  <div id="modal-profile" class="modal" hidden><div class="card wide"><h3>Profile</h3><div id="profileBody"></div><div class="row"><button class="primary" data-close>Close</button></div></div></div>
+  <div id="modal-proof" class="modal" role="dialog" aria-modal="true" aria-label="On-chain proof" tabindex="-1" hidden><div class="card wide proof-card"><h3>On-chain proof</h3><div id="proofBody"></div><div class="row"><button class="primary" data-close>Close</button></div></div></div>
+  <div id="modal-profile" class="modal" role="dialog" aria-modal="true" aria-label="Profile" tabindex="-1" hidden><div class="card wide"><h3>Profile</h3><div id="profileBody"></div><div class="row"><button class="primary" data-close>Close</button></div></div></div>
 
   <div id="toast" role="status" aria-live="polite"></div>
 
@@ -2023,8 +2068,18 @@ body.touch .ctl-h { display: none; }
     return { ok: true, name };
   }
 
-  /** Key used to keep names unique (case, accents and look-alikes ignored). */
-  function nameKey(name) { return squash(unleet(fold(name))); }
+  /**
+   * Key used to keep names unique (case, accents, separators and look-alikes ignored). A name written only in
+   * Latin letters keeps exactly the key it always had (a-z only), so existing profiles keep their names. A name
+   * with letters or digits of another script keeps every Unicode letter and digit, so two different non-Latin
+   * names get different keys. A name with nothing left has the empty key, which never counts as taken (see
+   * server/profiles.cjs).
+   */
+  const OTHER_SCRIPT = /(?=[\p{L}\p{N}])[^\p{sc=Latin}\p{sc=Common}\p{sc=Inherited}]/u;
+  function nameKey(name) {
+    const f = unleet(fold(name));
+    return OTHER_SCRIPT.test(String(name)) ? f.replace(/[^\p{L}\p{N}]/gu, '') : squash(f);
+  }
 
   return { checkName, nameKey };
 });
@@ -2435,18 +2490,22 @@ body.touch .ctl-h { display: none; }
     }
     return null;
   }
-  // Spatial hash for obstacles (static).
+  // Spatial hash for obstacles (static). It is filled by buildGrid() at the very end of this module, after the
+  // last tree thinning, so a tree that was taken off the map never stays behind as an invisible wall.
   const CELL = 120;
   const grid = new Map();
   function gkey(cx, cy) { return cx * 1000 + cy; }
-  const ALL_SOLIDS = OBSTACLES.concat(BORDER_TREES.map(([x, y, s]) => ({ x, y, r: 18 * s, kind: 'borderTree' })));
-  for (const o of ALL_SOLIDS) {
-    const x0 = Math.floor((o.x - o.r) / CELL), x1 = Math.floor((o.x + o.r) / CELL);
-    const y0 = Math.floor((o.y - o.r) / CELL), y1 = Math.floor((o.y + o.r) / CELL);
-    for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) {
-      const k = gkey(cx, cy);
-      if (!grid.has(k)) grid.set(k, []);
-      grid.get(k).push(o);
+  function buildGrid() {
+    grid.clear();
+    const solids = OBSTACLES.concat(BORDER_TREES.map(([x, y, s]) => ({ x, y, r: 18 * s, kind: 'borderTree' })));
+    for (const o of solids) {
+      const x0 = Math.floor((o.x - o.r) / CELL), x1 = Math.floor((o.x + o.r) / CELL);
+      const y0 = Math.floor((o.y - o.r) / CELL), y1 = Math.floor((o.y + o.r) / CELL);
+      for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) {
+        const k = gkey(cx, cy);
+        if (!grid.has(k)) grid.set(k, []);
+        grid.get(k).push(o);
+      }
     }
   }
   function solidsNear(x, y, r) {
@@ -2463,7 +2522,17 @@ body.touch .ctl-h { display: none; }
     for (const o of solidsNear(x, y, r + 50)) if (Math.hypot(x - o.x, y - o.y) < o.r + r) return o;
     return null;
   }
-  /** Moves an entity {x,y} by (dx,dy) with circle radius r, sliding along obstacles and water. */
+  const clampX = (x) => Math.max(MARGIN, Math.min(W - MARGIN, x));
+  const clampY = (y) => Math.max(MARGIN + 10, Math.min(H - MARGIN, y));
+  /** Does a circle of radius r at (x, y) overlap any solid in `near` (by more than a hair)? */
+  function overlapsAny(near, x, y, r) {
+    for (const o of near) if (Math.hypot(x - o.x, y - o.y) < o.r + r - 0.5) return true;
+    return false;
+  }
+  /** Moves an entity {x,y} by (dx,dy) with circle radius r, sliding along obstacles and water. Each small step is
+   *  clamped to the world first, then pushed out of the solids a few times (one pass could shove it from one
+   *  trunk into the next). If it still overlaps a solid after that, the step is refused, so a body never squeezes
+   *  through a gap narrower than itself or ends up wedged inside the border trees. */
   function moveEntity(e, dx, dy, r = 16, canSwim = false) {
     const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 12));
     const sx = dx / steps, sy = dy / steps;
@@ -2474,16 +2543,26 @@ body.touch .ctl-h { display: none; }
         else if (!inWater(e.x, e.y + sy, r * 0.4)) { nx = e.x; }
         else continue;
       }
-      for (const o of solidsNear(nx, ny, r + 50)) {
-        const d = Math.hypot(nx - o.x, ny - o.y), rr = o.r + r;
-        if (d < rr) {
-          if (d < 0.01) { nx = o.x + rr; }
-          else { nx = o.x + ((nx - o.x) * rr) / d; ny = o.y + ((ny - o.y) * rr) / d; }
+      nx = clampX(nx); ny = clampY(ny);
+      const near = solidsNear(nx, ny, r + 60);
+      for (let pass = 0; pass < 3; pass++) {
+        let pushed = false;
+        for (const o of near) {
+          const d = Math.hypot(nx - o.x, ny - o.y), rr = o.r + r;
+          if (d < rr) {
+            pushed = true;
+            if (d < 0.01) { nx = o.x + rr; }
+            else { nx = o.x + ((nx - o.x) * rr) / d; ny = o.y + ((ny - o.y) * rr) / d; }
+          }
         }
+        if (!pushed) break;
       }
+      nx = clampX(nx); ny = clampY(ny);
+      // still inside something: keep the old spot for this step (unless the old spot was already inside a solid,
+      // e.g. after a spawn or a knockback, where any step out is better than none)
+      if (overlapsAny(near, nx, ny, r) && !overlapsAny(near, e.x, e.y, r)) continue;
       if (!canSwim && inWater(nx, ny, r * 0.4)) continue;
       e.x = nx; e.y = ny;
-      clampWorld(e);
     }
   }
   function inBush(x, y) {
@@ -2576,6 +2655,7 @@ body.touch .ctl-h { display: none; }
     TREES.splice(0, TREES.length, ...TREES.filter((t) => keep.has(t)));
     DECOR.splice(0, DECOR.length, ...thinOut(DECOR, 0.10, 7474));
   }
+  buildGrid(); // the solids are final now: nothing above reads the grid
   return {
     CAMP,
     OUTER, OUTER_TREES, OUTER_DECOR, RIVER_OUT, CLIFF, STREAM,
@@ -2630,6 +2710,8 @@ body.touch .ctl-h { display: none; }
  *  Arena.report(g).extractedMask: bit i set when wizard slot i extracted.
  *  Arena.view(g, viewerSlot) → redacted snapshot (no traits, no other players'
  *    inventories/essence, no chest contents, no private events of others).
+ *  Arena.view(g, viewerSlot, sinceId) → same, but only events with id > sinceId, plus
+ *    evTo (pass it as sinceId next time; start from -1 to get the whole buffer).
  *  Arena.report(g) → end-of-match report for the settlement layer.
  *  Arena.setControl(g, slot, control, conn) → 'human' | 'bot' (defensive AI) | 'npc'.
  * ============================================================================
@@ -2947,7 +3029,7 @@ body.touch .ctl-h { display: none; }
     if (!t || !t.alive || t.extracted) return 0;
     // Opening truce: wizards cannot hurt each other during the first cfg.truce seconds.
     if (isWizard(t) && src >= 0 && src < SLOTS && src !== t.id && g.time < (g.cfg.truce || 0)) return 0;
-    if (isWizard(t) && t.st.iframe > 0) { if (amount > 2) ev(g, 'dodge', { x: t.x, y: t.y, target: t.id }); return 0; }
+    if (isWizard(t) && t.st.iframe > 0) { if (amount > 2) ev(g, 'dodge', { x: t.x, y: t.y, target: t.id, src }); return 0; }
     let dmg = amount;
     // a human takes a little less from monsters, NPC wizards and the ring (cfg.npcDamage); human vs human is untouched
     // ...scaled by the match difficulty, and for an NPC wizard by its own skill tier
@@ -2984,8 +3066,9 @@ body.touch .ctl-h { display: none; }
       const mass = t.kind === 'boss' ? 0.1 : t.kind && t.kind.startsWith('elite') ? 0.3 : 1;
       t.kx += Math.cos(a) * opts.kb * mass; t.ky += Math.sin(a) * opts.kb * mass;
     }
-    if (opts.burn) t.st.burn = Math.max(t.st.burn, opts.burn);
-    if (opts.poison) t.st.poison = Math.max(t.st.poison, opts.poison);
+    // each damage-over-time remembers who applied it, so its ticks credit that wizard (or nobody), not whoever hit last
+    if (opts.burn) { t.st.burn = Math.max(t.st.burn, opts.burn); t.st.burnBy = src; }
+    if (opts.poison) { t.st.poison = Math.max(t.st.poison, opts.poison); t.st.poisonBy = src; }
     if (opts.slow) t.st.slow = Math.max(t.st.slow, opts.slow);
     if (opts.root && t.kind !== 'boss') t.st.root = Math.max(t.st.root, t.kind && t.kind.startsWith('elite') ? opts.root * 0.5 : opts.root);
     if (opts.blind) t.st.blind = Math.max(t.st.blind, opts.blind);
@@ -3013,6 +3096,9 @@ body.touch .ctl-h { display: none; }
     let killer = src >= 0 && src < SLOTS ? src : -1;
     if (killer < 0 && t.lastHitBy >= 0 && g.time - t.lastHitT < 5) killer = t.lastHitBy;
     if (killer === t.id) killer = -1;
+    // A wizard who is already dead or gone through a portal takes nothing (a trap, meteor or burn can land after
+    // its caster fell or left): the kill counts as the realm's, and the loot drops where the victim fell.
+    if (killer >= 0 && !activeWizard(g.players[killer])) killer = -1;
     if (isWizard(t)) {
       t.extracting = null;
       ev(g, 'death', { x: t.x, y: t.y, target: t.id, killer, wizard: true });
@@ -3406,8 +3492,8 @@ body.touch .ctl-h { display: none; }
           if (t && t.alive && !t.extracted) {
             if (f.result === 3 && t.kind === 'boss') { t.wardBroken = true; t.staggerT = 2.5; }
             const bossAdj = t.kind === 'boss' && !t.wardBroken ? 1 / (1 - t.dr) : 1; // hex ignores the ward reduction
-            damage(g, t, dmgBase * bossAdj, f.owner, { fx: 'hex', crit: f.result >= 2, silent: true });
-            ev(g, 'hexResult', { x: t.x, y: t.y, targetId: t.id, slot: f.owner, code: f.result, amount: dmgBase });
+            const dealt = damage(g, t, dmgBase * bossAdj, f.owner, { fx: 'hex', crit: f.result >= 2, silent: true });
+            ev(g, 'hexResult', { x: t.x, y: t.y, targetId: t.id, slot: f.owner, code: f.result, amount: dealt });
             if (t.alive === false) { /* death already logged */ }
           } else {
             ev(g, 'hexResult', { x: f.x, y: f.y, targetId: f.targetId, slot: f.owner, code: f.result, amount: 0 });
@@ -3469,11 +3555,17 @@ body.touch .ctl-h { display: none; }
   }
 
   // ---------------------------------------------------------------- players --
+  /** Who a burn or poison tick is credited to: whoever applied that status (st.burnBy / st.poisonBy), never
+   *  whoever hit last. The bog's poison is the realm's (-1), and so is a status whose caster fell or escaped. */
+  function dotSource(g, s) {
+    if (!(s >= 0)) return -1;
+    return s < SLOTS && !activeWizard(g.players[s]) ? -1 : s;
+  }
   function tickStatus(g, e, dt) {
     const st = e.st;
-    if (st.burn > 0) { st.burnTick = (st.burnTick || 0) - dt; if (st.burnTick <= 0) { st.burnTick = 0.5; damage(g, e, 2, e.lastHitBy, { fx: 'burn', silent: true }); } }
-    if (st.poison > 0) { st.poisonTick = (st.poisonTick || 0) - dt; if (st.poisonTick <= 0) { st.poisonTick = 0.5; damage(g, e, 2, e.lastHitBy, { fx: 'poison', silent: true }); } }
-    for (const k of Object.keys(st)) if (!k.endsWith('Tick') && st[k] > 0) st[k] = Math.max(0, st[k] - dt);
+    if (st.burn > 0) { st.burnTick = (st.burnTick || 0) - dt; if (st.burnTick <= 0) { st.burnTick = 0.5; damage(g, e, 2, dotSource(g, st.burnBy), { fx: 'burn', silent: true }); } }
+    if (st.poison > 0) { st.poisonTick = (st.poisonTick || 0) - dt; if (st.poisonTick <= 0) { st.poisonTick = 0.5; damage(g, e, 2, dotSource(g, st.poisonBy), { fx: 'poison', silent: true }); } }
+    for (const k of Object.keys(st)) if (!k.endsWith('Tick') && !k.endsWith('By') && st[k] > 0) st[k] = Math.max(0, st[k] - dt);
   }
 
   function stepPlayer(g, p, inp, dt) {
@@ -3518,7 +3610,8 @@ body.touch .ctl-h { display: none; }
       p.kx *= Math.pow(0.004, dt); p.ky *= Math.pow(0.004, dt);
     }
     if (inBog && Math.floor(g.time * 2) !== Math.floor((g.time - dt) * 2)) {
-      p.st.poison = Math.max(p.st.poison, 1);
+      // the bog's own poison belongs to nobody; a stronger poison from a wizard keeps its caster
+      if (p.st.poison < 1) { p.st.poison = 1; p.st.poisonBy = -1; }
     }
 
     // Actions
@@ -3589,9 +3682,20 @@ body.touch .ctl-h { display: none; }
     return Math.hypot(t.x - viewer.x, t.y - viewer.y) > 150;
   }
 
+  /** The wizard who hit this monster in the last 3 s (and can still be seen), or null. */
+  function provokedBy(g, m) {
+    if (!(m.lastHitBy >= 0 && m.lastHitBy < SLOTS) || g.time - m.lastHitT >= 3) return null;
+    const p = g.players[m.lastHitBy];
+    return activeWizard(p) && !concealedFrom(g, p, m) ? p : null;
+  }
+
   function monsterTarget(g, m, range) {
     // Spawn grace: wild monsters (not elites/boss) ignore wizards for the first seconds of a match.
     if (g.time < 5 && !m.chainId) return null;
+    // A monster that was just hit turns on its attacker, however far away: long-range spells cannot farm it from
+    // beyond its reaction range.
+    const provoker = provokedBy(g, m);
+    if (provoker) return provoker;
     let best = null, bd = range;
     for (const p of g.players) {
       if (!activeWizard(p)) continue;
@@ -3753,7 +3857,10 @@ body.touch .ctl-h { display: none; }
     const leash = m.kind === 'boss' ? ARENA_R + 60 : m.summoner ? 900 : 520;
     const t = monsterTarget(g, m, m.aggro != null ? m.aggro : d0.aggro);
     let speed = d0.speed * (m.st.slow > 0 ? 0.6 : 1) * (m.enraged ? 1.3 : 1);
-    if (t && dist(t, leashOrigin) < leash + 200) {
+    // It answers an attacker standing well outside its leash too (the Warden's leash is small and Sol's lance
+    // reaches ~760 from the arena centre); it still never walks past the leash itself (see below).
+    const reach = leash + (t && t === provokedBy(g, m) ? 470 : 200);
+    if (t && dist(t, leashOrigin) < reach) {
       m.target = t.id;
       const d = dist(m, t), a = angleTo(m, t);
       m.face = a;
@@ -3993,7 +4100,9 @@ body.touch .ctl-h { display: none; }
     // Stuck detection
     ai.stuckT += dt;
     if (ai.stuckT > 0.8) {
-      if (Math.hypot(p.x - ai.lastX, p.y - ai.lastY) < 10 && goal.type !== 'extract') { ai.detourT = 0.5; ai.detourA = rnd(g) * TAU; }
+      // an NPC heading for a portal may detour too; only inside the portal is standing still the point
+      const atPortal = goal.type === 'extract' && Math.hypot(goal.x - p.x, goal.y - p.y) < 70;
+      if (Math.hypot(p.x - ai.lastX, p.y - ai.lastY) < 10 && !atPortal) { ai.detourT = 0.5; ai.detourA = rnd(g) * TAU; }
       ai.stuckT = 0; ai.lastX = p.x; ai.lastY = p.y;
     }
     ai.strafeT -= dt;
@@ -4163,14 +4272,24 @@ body.touch .ctl-h { display: none; }
     return o;
   }
 
-  function view(g, viewer = -1) {
+  // Events whose x,y is where a wizard stands: hidden from a viewer that wizard is concealed from (like the wizard).
+  const POS_OF_OWNER = { heal: 1, dash: 1, pickup: 1 };
+  const POS_OF_TARGET = { hit: 1, dodge: 1, shieldHit: 1 }; // a hit is still shown to the one who landed it
+
+  /** Redacted snapshot for one seat. With `sinceId` (a number) only events with a larger id are included, and
+   *  `evTo` says where the next call should continue from; without it every buffered event is sent (unchanged). */
+  function view(g, viewer = -1, sinceId) {
     const me = viewer >= 0 ? g.players[viewer] : null;
+    const hidden = g.players.map((p) => p !== me && p.alive && !p.extracted && !!me && me.alive && !me.extracted && concealedFrom(g, p, me));
+    const hiddenSlot = (s) => s >= 0 && s < SLOTS && hidden[s];
+    const eventHidden = (e) => (POS_OF_OWNER[e.type] && hiddenSlot(e.owner)) || (POS_OF_TARGET[e.type] && e.src !== viewer && hiddenSlot(e.target));
+    const since = Number.isFinite(sinceId) ? sinceId : null;
     const players = g.players.map((p) => {
       const base = {
         id: p.id, hero: p.hero, name: p.name, human: p.human, tier: p.tier, control: p.control, conn: p.conn, abandoned: p.abandoned,
         alive: p.alive, extracted: p.extracted, lost: !!p.lost, kills: p.kills,
       };
-      if (p !== me && p.alive && !p.extracted && me && me.alive && !me.extracted && concealedFrom(g, p, me)) {
+      if (hidden[p.id]) {
         base.concealed = true;
         return base;
       }
@@ -4189,7 +4308,7 @@ body.touch .ctl-h { display: none; }
       }
       return base;
     });
-    return {
+    const out = {
       v: 1, mode: g.mode, camp: !!g.camp, time: r1(g.time), duration: g.cfg.duration, cfg: g.cfg, phase: g.phase, ended: g.ended, winner: g.winner,
       ringR: Math.round(g.ringR), you: viewer, countdown: Math.ceil(g.countdown || 0),
       players,
@@ -4210,8 +4329,12 @@ body.touch .ctl-h { display: none; }
         // only the thrower sees which potion it is; in Verified matches even the server does not know (the
         // browser keeps it), so there the client fills it in from its own record (aid)
         aid: f.owner === viewer ? f.actionId : undefined, el: f.splash || (f.owner === viewer && !f.verified) ? f.element : undefined })),
-      events: g.events.filter((e) => e.private == null || e.private === viewer).map((e) => { const o = Object.assign({}, e); delete o.private; return o; }),
+      events: g.events.filter((e) => (since == null || e.id > since) && (e.private == null || e.private === viewer) && !eventHidden(e))
+        .map((e) => { const o = Object.assign({}, e); delete o.private; return o; }),
     };
+    // the cursor moves past events this seat may not see too, so a hidden one is never sent later by surprise
+    if (since != null) out.evTo = g.events.length ? Math.max(since, g.events[g.events.length - 1].id) : since;
+    return out;
   }
 
   function report(g) {
@@ -4443,7 +4566,7 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
   }
   /** glow() without colour strings: rgb is "r,g,b", a is the alpha. */
   function glowRGB(c, x, y, r, rgb, a) {
-    if (a <= 0.01 || r < 1) return;
+    if (!(a > 0.01) || r < 1) return; // (NaN skips too, as an unparsable rgba() string did)
     const prev = c.globalAlpha;
     c.globalAlpha = prev * Math.min(1, a);
     c.drawImage(glowSprite(rgb, rgb), x - r, y - r, r * 2, r * 2);
@@ -4452,6 +4575,14 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
   function hexA(hex, a) {
     const n = parseInt(hex.slice(1), 16);
     return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+  }
+  // "#rrggbb" -> "r,g,b" (cached), so glows with a changing alpha go straight to glowRGB: the same result as
+  // glow(c, ..., hexA(hex, a)) without building and parsing a new colour string every frame
+  const HEXRGB = new Map();
+  function hexRGB(hex) {
+    let v = HEXRGB.get(hex);
+    if (v == null) { const n = parseInt(hex.slice(1), 16); v = `${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}`; HEXRGB.set(hex, v); }
+    return v;
   }
   function mix(h1, h2, k) {
     const a = parseInt(h1.slice(1), 16), b = parseInt(h2.slice(1), 16);
@@ -4679,7 +4810,7 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
     const fade = Math.max(0, 1 - lift / 50);
     c.save();
     c.translate(x, y);
-    c.save(); c.scale(1, 0.32); glow(c, 0, 0, b.ww * 0.36 * (1 - Math.min(0.4, lift / 60)), `rgba(2,8,12,${(0.8 * fade + 0.15) * alpha})`); c.restore();
+    c.save(); c.scale(1, 0.32); glowRGB(c, 0, 0, b.ww * 0.36 * (1 - Math.min(0.4, lift / 60)), '2,8,12', (0.8 * fade + 0.15) * alpha); c.restore();
     c.globalAlpha *= 0.46 * fade * alpha;
     c.transform(sx, 0, -0.55, -0.24, lift * 0.4, lift * 0.15);
     c.drawImage(b.cast, -b.ox, -b.oy, b.w, b.h);
@@ -5391,6 +5522,9 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
   const POOL = Array.from({ length: MAX_P }, () => ({}));
   let nP = 0;
   const TEXTS = [];
+  // Ambient and status emitters roll Math.random() < p once per rendered frame; p was tuned at 60 fps.
+  // render() sets EMIT = frame time * 60, so they emit at the same rate per second at any refresh rate.
+  let EMIT = 1, lastRenderT = null;
   /**
    * Shared feel state. app.js reads hitstop/slowmo (freeze or slow the presentation), zoomPunch (camera)
    * and sets reduced (reduced-motion setting: no shake/flash/hit-stop, fewer particles).
@@ -5406,14 +5540,14 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
     p.grav = 0; p.drag = 0.9; p.kind = 'dot'; p.r0 = 0; p.r1 = 0; p.w = 1; p.rot = Math.random() * TAU; p.vr = 0; p.floor = 0;
     if (o) for (const k in o) p[k] = o[k];
     if (p.max < p.life) p.max = p.life;
+    return p;
   }
   function burst(x, y, color, n = 12, speed = 160, o = {}) {
     if (fx.reduced) n = Math.ceil(n * 0.4);
     for (let i = 0; i < n; i++) {
       const a = Math.random() * TAU, sp = speed * (0.3 + Math.random() * 0.7);
       const l = (o.life || 0.5) * (0.6 + Math.random() * 0.6);
-      part(x, y, o);
-      const p = POOL[nP - 1];
+      const p = part(x, y, o); // the slot part() filled (a recycled one once the pool is full)
       p.vx = Math.cos(a) * sp; p.vy = Math.sin(a) * sp * (o.flat ? 0.6 : 1) - (o.up || 0);
       p.life = l; p.max = l; p.size = (o.size || 3) * (0.6 + Math.random() * 0.8); p.color = color;
       p.vr = (Math.random() - 0.5) * 14;
@@ -5587,8 +5721,8 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
     if (cast > 0.05 && !opt.ghost) {
       const h = HEROES[p.hero % 5];
       c.save(); c.globalCompositeOperation = 'lighter';
-      glow(c, dir * b.ww * 0.36, -b.hw * 0.66, 22 + cast * 16, hexA(h.color, 0.8 * cast));
-      if (flourish > 0.3 && Math.random() < 0.3 && !fx.reduced) part(p.x + dir * b.ww * 0.36 + (Math.random() - 0.5) * 16, p.y - bob - b.hw * 0.7, { kind: 'star', vy: -30, life: 0.6, max: 0.6, size: 2, color: h.light || '#fff2b8' });
+      glowRGB(c, dir * b.ww * 0.36, -b.hw * 0.66, 22 + cast * 16, hexRGB(h.color), 0.8 * cast);
+      if (flourish > 0.3 && Math.random() < 0.3 * EMIT && !fx.reduced) part(p.x + dir * b.ww * 0.36 + (Math.random() - 0.5) * 16, p.y - bob - b.hw * 0.7, { kind: 'star', vy: -30, life: 0.6, max: 0.6, size: 2, color: h.light || '#fff2b8' });
       c.restore();
     }
     c.restore();
@@ -5635,6 +5769,7 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
     sx.filter = 'blur(1.5px)'; sx.drawImage(cv, 0, 0, sc.width, sc.height); sx.filter = 'none';
     sx.globalCompositeOperation = 'source-in'; sx.fillStyle = 'rgb(4,12,18)'; sx.fillRect(0, 0, sc.width, sc.height);
     b.cast = sc;
+    b.white = silhouette(b, '#ffffff'); // hit-flash overlay, made now instead of on the first hit mid-fight
     return b;
   }
   function animFrame(A, i, flip) {
@@ -5657,6 +5792,33 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
       if (A.baked.has(id)) continue;
       A.baked.set(id, bakeFrame(A, i, f)); n--;
     }
+  }
+  /**
+   * Bake wizard animation frames ahead of time (loading screen, queue or match countdown), so the first sight
+   * of a wizard mid-fight does not queue ~40 bakes that then run 2 per frame. Bakes until budgetMs has passed
+   * (always at least one frame per call), frame by frame across the wizards (idle and steps first).
+   * heroes: optional array of hero indices (0-4) to warm; default all five.
+   * Returns true once every frame of those wizards is baked, false while art is loading or work remains.
+   */
+  function prewarm(budgetMs = 8, heroes) {
+    if (!ART.actors) return false; // painted art still loading: call again later
+    const list = [];
+    for (const i of heroes && heroes.length ? heroes : [0, 1, 2, 3, 4]) { const A = ANIM[HEROES[((i | 0) % 5 + 5) % 5].key]; if (A && !list.includes(A)) list.push(A); }
+    const t0 = performance.now();
+    const n = list.reduce((m, A) => Math.max(m, A.m.frames.length), 0);
+    for (let j = 0; j < n; j++) {
+      for (const A of list) {
+        if (j >= A.m.frames.length) continue;
+        for (const f of [false, true]) {
+          if (f && NOFLIP(A.m.frames[j])) continue;
+          const id = j * 2 + (f ? 1 : 0);
+          if (A.baked.has(id)) continue;
+          A.baked.set(id, bakeFrame(A, j, f));
+          if (performance.now() - t0 >= budgetMs) return false;
+        }
+      }
+    }
+    return true;
   }
   function animWhite(b) { return b.white || (b.white = silhouette(b, '#ffffff')); }
   // Engine pose codes -> frames. Only frames that show the same action for all five wizards are used:
@@ -6017,6 +6179,7 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
       c.drawImage(sp, x - size * k / 2, y - size * k / 2, size * k, size * k);
     }
   }
+  const MON_IDLE = { slime: 3.1, imp: 4.2, eliteImp: 5, golem: 5.4, eliteGolem: 6, boss: 8 };
   function drawMonsterArt(c, m, t, b) {
     const hurtK = Math.min(1, (m.hurtT || 0) / 0.16);
     const wind = m.state === 'windup' ? m.windup || 0 : 0;
@@ -6026,11 +6189,10 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
     const ph = t + m.id * 1.37;
     const lungeK = Math.max(0, 1 - (t - mo.lunge) / 0.22);
     let sx = 1, sy = 1, rot = 0, lift = 0, dx = 0;
-    // idle moves: a creature left alone for a moment does something in character (period per kind)
-    const IDLE = { slime: 3.1, imp: 4.2, eliteImp: 5, golem: 5.4, eliteGolem: 6, boss: 8 };
+    // idle moves: a creature left alone for a moment does something in character (period per kind, MON_IDLE)
     let act = 0, actQ = 9;
     if (m.state !== 'windup' && mv < 0.15) {
-      const idle = t - mo.movedAt - 1.2 - (m.id % 4) * 0.45, per = IDLE[m.kind] || 5;
+      const idle = t - mo.movedAt - 1.2 - (m.id % 4) * 0.45, per = MON_IDLE[m.kind] || 5;
       actQ = idle > 0 ? (idle % per) / 0.9 : 9;
       if (actQ < 1) act = Math.sin(actQ * Math.PI);
     }
@@ -6095,14 +6257,14 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
       if (!m.wardBroken) {
         c.save(); c.globalCompositeOperation = 'lighter';
         const RH = b.ringH || b.hw;
-        glow(c, 0, -RH * 0.5, RH * 0.62, `rgba(170,150,255,${0.2 + Math.sin(t * 3) * 0.05})`);
+        glowRGB(c, 0, -RH * 0.5, RH * 0.62, '170,150,255', 0.2 + Math.sin(t * 3) * 0.05);
         c.beginPath(); c.ellipse(0, -RH * 0.64, RH * 0.46, RH * 0.13, 0, 0, TAU);
         c.strokeStyle = 'rgba(255,230,170,0.35)'; c.lineWidth = 2; c.stroke();
         c.restore();
         drawSigils(c, m, t, b, false);
       }
     }
-    if (m.enraged) { c.save(); c.globalCompositeOperation = 'lighter'; glow(c, 0, -b.hw * 0.42, b.hw * 0.5, `rgba(255,70,50,${0.22 + Math.sin(t * 8) * 0.08})`); c.restore(); }
+    if (m.enraged) { c.save(); c.globalCompositeOperation = 'lighter'; glowRGB(c, 0, -b.hw * 0.42, b.hw * 0.5, '255,70,50', 0.22 + Math.sin(t * 8) * 0.08); c.restore(); }
     c.save();
     c.translate(0, -lift);
     const fl = mo.flash * (m.kind === 'boss' ? 0.45 : m.kind.startsWith('elite') ? 0.55 : 0.75);
@@ -6268,8 +6430,8 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
   function statusFX(c, e, t) {
     const st = e.st || {};
     const y0 = e.y - (e.kind === 'boss' ? 120 : e.kind && e.kind !== 'wizard' ? 40 : 56);
-    if (st.burn && Math.random() < 0.3) part(e.x + (Math.random() - 0.5) * 20, e.y - 20, { vy: -60, life: 0.5, max: 0.5, size: 3, color: '#ff9a4a' });
-    if (st.poison && Math.random() < 0.25) part(e.x + (Math.random() - 0.5) * 20, e.y - 16, { vy: -30, life: 0.7, max: 0.7, size: 3, color: '#a7e05f', add: false });
+    if (st.burn && Math.random() < 0.3 * EMIT) part(e.x + (Math.random() - 0.5) * 20, e.y - 20, { vy: -60, life: 0.5, max: 0.5, size: 3, color: '#ff9a4a' });
+    if (st.poison && Math.random() < 0.25 * EMIT) part(e.x + (Math.random() - 0.5) * 20, e.y - 16, { vy: -30, life: 0.7, max: 0.7, size: 3, color: '#a7e05f', add: false });
     if (st.slow) { c.globalAlpha = 0.5; ell(c, e.x, e.y + 2, (e.r || 16) + 8, 6, 'rgba(150,230,255,0.6)'); c.globalAlpha = 1; }
     if (st.root) {
       for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; line(c, [[e.x + Math.cos(a) * 18, e.y + Math.sin(a) * 6], [e.x + Math.cos(a) * 10, e.y - 18 + Math.sin(a + t) * 3]], '#6fbf5a', 3); }
@@ -6281,7 +6443,7 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
       glow(c, e.x, e.y - 24, 34, 'rgba(255,230,150,0.25)');
       c.restore();
     }
-    if (st.hot && Math.random() < 0.2) part(e.x + (Math.random() - 0.5) * 24, e.y - 10, { vy: -50, life: 0.6, max: 0.6, size: 3, color: '#b4f06e' });
+    if (st.hot && Math.random() < 0.2 * EMIT) part(e.x + (Math.random() - 0.5) * 24, e.y - 10, { vy: -50, life: 0.6, max: 0.6, size: 3, color: '#b4f06e' });
   }
 
   function hpBar(c, x, y, w, hp, max, col, shield = 0) {
@@ -6310,13 +6472,13 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
     const a = Math.atan2(s.vy, s.vx);
     const fxi = ART.img[SHOT_ART[s.fx]];
     if (fxi) { // painted bolt (vfx.png), drawn additively; its head sits on the projectile
-      glow(c, s.x, s.y, s.r * 2.4, hexA(col, 0.45));
+      glowRGB(c, s.x, s.y, s.r * 2.4, hexRGB(col), 0.45);
       const w = s.r * (s.fx === 'sol' ? 13 : 10), h = w * fxi.height / fxi.width;
       c.save(); c.translate(s.x, s.y); c.rotate(a); c.drawImage(fxi, -w * 0.86, -h / 2, w, h); c.restore();
       c.globalCompositeOperation = 'source-over';
       return;
     }
-    glow(c, s.x, s.y, s.r * 3.2, hexA(col, 0.65));
+    glowRGB(c, s.x, s.y, s.r * 3.2, hexRGB(col), 0.65);
     c.globalCompositeOperation = 'source-over';
     c.save(); c.translate(s.x, s.y); c.rotate(a);
     if (s.fx === 'frost') { poly(c, [[10, 0], [-6, -4], [-10, 0], [-6, 4]], '#e6fbff', '#7fe3ff', 1); }
@@ -6372,7 +6534,7 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
     } else if (z.kind === 'blizzard') {
       c.beginPath(); c.ellipse(z.x, z.y, z.r, z.r * 0.62, 0, 0, TAU);
       c.fillStyle = 'rgba(170,230,255,0.18)'; c.fill(); c.strokeStyle = 'rgba(200,245,255,0.6)'; c.lineWidth = 2; c.stroke();
-      if (inView(z.x, z.y, z.r)) for (let i = 0; i < 3; i++) if (Math.random() < 0.8) part(z.x + (Math.random() - 0.5) * z.r * 2, z.y - 60 + (Math.random() - 0.5) * z.r, { vx: -40, vy: 90, life: 0.8, max: 0.8, size: 2.5, color: '#f0fbff', add: false });
+      if (inView(z.x, z.y, z.r)) for (let i = 0; i < 3; i++) if (Math.random() < 0.8 * EMIT) part(z.x + (Math.random() - 0.5) * z.r * 2, z.y - 60 + (Math.random() - 0.5) * z.r, { vx: -40, vy: 90, life: 0.8, max: 0.8, size: 2.5, color: '#f0fbff', add: false });
     } else if (z.kind === 'rift') {
       c.globalCompositeOperation = 'lighter';
       for (let i = 0; i < 3; i++) {
@@ -6409,8 +6571,8 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
     c.translate(f.x, f.y);
     if (f.state === 'flying') {
       const im = el != null && ART.img['flask-' + FLASK_EL[el]];
-      c.save(); c.globalCompositeOperation = 'lighter'; glow(c, 0, 0, 18, `rgba(${rgb},0.55)`); c.restore();
-      if (!fx.reduced && Math.random() < 0.5) part(f.x + (Math.random() - 0.5) * 8, f.y + (Math.random() - 0.5) * 8, { vy: 10, life: 0.35, max: 0.35, size: 2.2, color: `rgb(${rgb})` });
+      c.save(); c.globalCompositeOperation = 'lighter'; glowRGB(c, 0, 0, 18, rgb, 0.55); c.restore();
+      if (!fx.reduced && Math.random() < 0.5 * EMIT) part(f.x + (Math.random() - 0.5) * 8, f.y + (Math.random() - 0.5) * 8, { vy: 10, life: 0.35, max: 0.35, size: 2.2, color: `rgb(${rgb})` });
       c.rotate(t * 12);
       if (im) { const h = 26, w = (h * im.width) / im.height; c.drawImage(im, -w / 2, -h * 0.58, w, h); }
       else {
@@ -6423,7 +6585,7 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
       const k = (t * 1.6) % 1;
       for (let i = 0; i < 3; i++) {
         const a = t * 3 + (i / 3) * TAU;
-        glow(c, Math.cos(a) * 22, Math.sin(a) * 10, 12, `rgba(${rgb},0.8)`);
+        glowRGB(c, Math.cos(a) * 22, Math.sin(a) * 10, 12, rgb, 0.8);
       }
       c.beginPath(); c.ellipse(0, 14, 30 * (0.5 + k), 12 * (0.5 + k), 0, 0, TAU); c.strokeStyle = `rgba(${rgb},${1 - k})`; c.lineWidth = 2; c.stroke();
       c.globalCompositeOperation = 'source-over';
@@ -6433,7 +6595,7 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
         c.globalCompositeOperation = 'lighter';
         for (let i = 0; i < 5; i++) {
           const ph = (t * 0.7 + i / 5) % 1;
-          glow(c, Math.sin(t * 2 + i * 1.7) * 6, -8 - ph * 46, 7 * (1 - ph) + 2, `rgba(190,130,255,${0.55 * (1 - ph)})`);
+          glowRGB(c, Math.sin(t * 2 + i * 1.7) * 6, -8 - ph * 46, 7 * (1 - ph) + 2, '190,130,255', 0.55 * (1 - ph));
         }
         c.globalCompositeOperation = 'source-over';
         const prog = Math.min(1, (f.wait || 0) / 60);
@@ -6523,7 +6685,7 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
       gr.addColorStop(0, `rgba(150,255,240,${active ? 0.4 : 0.22})`); gr.addColorStop(1, 'rgba(150,255,240,0)');
       c.fillStyle = gr; c.beginPath(); c.ellipse(0, -ch / 2, 30, ch / 2, 0, 0, TAU); c.fill();
       c.restore();
-      if (inView(p.x, p.y, 60) && Math.random() < (active ? 0.9 : 0.4)) part(p.x + (Math.random() - 0.5) * 70, p.y - 14, { vy: active ? -160 : -70, life: 1, max: 1, size: 2.5, color: '#bff6ff', kind: active ? 'spark' : 'dot' });
+      if (inView(p.x, p.y, 60) && Math.random() < (active ? 0.9 : 0.4) * EMIT) part(p.x + (Math.random() - 0.5) * 70, p.y - 14, { vy: active ? -160 : -70, life: 1, max: 1, size: 2.5, color: '#bff6ff', kind: active ? 'spark' : 'dot' });
       return;
     }
     if (open) {
@@ -6539,7 +6701,7 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
       }
       ell(c, 0, 0, 16, 22, 'rgba(230,255,255,0.75)');
       c.restore();
-      if (inView(p.x, p.y, 60) && Math.random() < (active ? 0.9 : 0.4)) part(p.x + (Math.random() - 0.5) * 80, p.y - 10, { vy: active ? -160 : -70, life: 1, max: 1, size: 2.5, color: '#bff6ff', kind: active ? 'spark' : 'dot' });
+      if (inView(p.x, p.y, 60) && Math.random() < (active ? 0.9 : 0.4) * EMIT) part(p.x + (Math.random() - 0.5) * 80, p.y - 10, { vy: active ? -160 : -70, life: 1, max: 1, size: 2.5, color: '#bff6ff', kind: active ? 'spark' : 'dot' });
     } else {
       c.save(); c.globalAlpha = 0.5;
       c.beginPath(); c.ellipse(p.x, p.y - 30, 34, 26, 0, 0, TAU); c.strokeStyle = 'rgba(150,180,200,0.4)'; c.setLineDash([5, 7]); c.lineWidth = 2; c.stroke(); c.setLineDash([]);
@@ -6552,7 +6714,8 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
   // falloff sprite and scaled up: lighting is soft, so the lower resolution is invisible.
   let lightCanvas = null, lightHole = null;
   const LIGHT_RES = 0.5;
-  function lighting(c, lights, w, h, cam, phase, t) {
+  // shakeX/shakeY: this frame's screen shake (device px), so the light pools move with the shaken world
+  function lighting(c, lights, w, h, cam, phase, t, shakeX = 0, shakeY = 0) {
     const lw = Math.max(1, Math.ceil(w * LIGHT_RES)), lh = Math.max(1, Math.ceil(h * LIGHT_RES));
     if (!lightCanvas || lightCanvas.width !== lw || lightCanvas.height !== lh) lightCanvas = mk(lw, lh);
     if (!lightHole) {
@@ -6567,9 +6730,9 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
     const dark = phase === 'panic' ? 'rgba(30,8,40,0.5)' : phase === 'boss' || phase === 'extract' ? 'rgba(12,14,40,0.42)' : 'rgba(10,18,42,0.34)';
     l.fillStyle = dark; l.fillRect(0, 0, lw, lh);
     l.globalCompositeOperation = 'destination-out';
-    const z = cam.z * LIGHT_RES;
+    const z = cam.z * LIGHT_RES, offX = lw / 2 + shakeX * LIGHT_RES, offY = lh / 2 + shakeY * LIGHT_RES;
     for (const L of lights) {
-      const sx = (L.x - cam.x) * z + lw / 2, sy = (L.y - cam.y) * z + lh / 2, r = L.r * z;
+      const sx = (L.x - cam.x) * z + offX, sy = (L.y - cam.y) * z + offY, r = L.r * z;
       if (sx < -r || sy < -r || sx > lw + r || sy > lh + r) continue;
       l.globalAlpha = L.a || 0.9;
       l.drawImage(lightHole, sx - r, sy - r, r * 2, r * 2);
@@ -6582,7 +6745,17 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
 
   // --------------------------------------------------------------- render --
   const visibleBounds = { x0: 0, y0: 0, x1: 0, y1: 0 };
+  let VIG = null; // cached low-HP vignette gradient {g, w, h}
   function inView(x, y, pad = 120) { return x > visibleBounds.x0 - pad && x < visibleBounds.x1 + pad && y > visibleBounds.y0 - pad && y < visibleBounds.y1 + pad * 2; }
+  /** does the world box [x0,x1] x [y0,y1] touch the view? */
+  function boxInView(x0, y0, x1, y1) { return x1 > visibleBounds.x0 && x0 < visibleBounds.x1 && y1 > visibleBounds.y0 && y0 < visibleBounds.y1; }
+  // how far a zone / telegraph reaches from its centre, so the whole shape is culled only when off screen
+  // (the meteor falls in from 500 up and 120 to the right; a rock telegraph drops from 230 up)
+  const zoneReach = (z) => (z.r || 0) + (z.kind === 'meteor' ? 560 : 100);
+  const tgReach = (tg) => Math.max(tg.r || 0, (tg.len || 0) + (tg.w || 0)) + (tg.rock ? 260 : 40);
+  // obstacle kind -> sprite, and how tall it stands (actors behind it make it see-through)
+  const OBST_SPRITE = { pillar: 'pillar', column: 'column', brokenColumn: 'brokenColumn', wall: 'wall', shrine: 'shrine', crystalBig: 'crystalBig', cauldron: 'cauldron', standingStone: 'standingStone', boulder: 'boulder', giantMushroom: 'giantMushroom', deadTree: 'deadTree', rock: 'rock' };
+  const OBST_TALL = { pillar: 120, column: 110, shrine: 90, crystalBig: 100, giantMushroom: 110, deadTree: 110, standingStone: 70, boulder: 60 };
 
   /**
    * Renders one frame.
@@ -6592,6 +6765,9 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
     const { snap, cam, w, h, t, me } = frame;
     if (!ground) { buildSprites(); buildGround(); buildOuter(); ART.groundDirty = false; } else if (ART.groundDirty) { ART.groundDirty = false; buildGround(); buildOuter(); }
     pruneTrails(t);
+    // frame time for the per-frame random emitters (see EMIT); 1/60 on the first frame
+    const fdt = lastRenderT == null ? 1 / 60 : Math.min(0.1, Math.max(0, t - lastRenderT));
+    lastRenderT = t; EMIT = fdt * 60;
     const shakeOn = frame.settings.shake && !fx.reduced;
     const shakeX = shakeOn ? (Math.random() - 0.5) * fx.shake * 16 : 0;
     const shakeY = shakeOn ? (Math.random() - 0.5) * fx.shake * 16 : 0;
@@ -6599,13 +6775,22 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
     c.fillStyle = '#10261d'; c.fillRect(0, 0, w, h);
     BASE.z = cam.z; BASE.ox = w / 2 - cam.x * cam.z + shakeX; BASE.oy = h / 2 - cam.y * cam.z + shakeY;
     c.setTransform(cam.z, 0, 0, cam.z, BASE.ox, BASE.oy);
-    visibleBounds.x0 = cam.x - w / 2 / cam.z; visibleBounds.x1 = cam.x + w / 2 / cam.z;
-    visibleBounds.y0 = cam.y - h / 2 / cam.z; visibleBounds.y1 = cam.y + h / 2 / cam.z;
+    // the world rect actually on screen: the shake moves the world by shakeX/shakeY device px
+    visibleBounds.x0 = cam.x - w / 2 / cam.z - shakeX / cam.z; visibleBounds.x1 = cam.x + w / 2 / cam.z - shakeX / cam.z;
+    visibleBounds.y0 = cam.y - h / 2 / cam.z - shakeY / cam.z; visibleBounds.y1 = cam.y + h / 2 / cam.z - shakeY / cam.z;
     // outer forest floor, then the playable ground on top
     if (outer && (visibleBounds.x0 < 0 || visibleBounds.y0 < 0 || visibleBounds.x1 > W || visibleBounds.y1 > H)) {
       const M = World.OUTER;
       const ox0 = Math.max(-M, visibleBounds.x0), oy0 = Math.max(-M, visibleBounds.y0), ox1 = Math.min(W + M, visibleBounds.x1), oy1 = Math.min(H + M, visibleBounds.y1);
-      if (ox1 > ox0 && oy1 > oy0) c.drawImage(outer, (ox0 + M) * OS, (oy0 + M) * OS, (ox1 - ox0) * OS, (oy1 - oy0) * OS, ox0, oy0, ox1 - ox0, oy1 - oy0);
+      // only the strips outside the map (the opaque ground covers the rest); each reaches e units under the
+      // ground's edge (at least 2 device px), so the ground's anti-aliased border still blends over forest floor
+      const e = Math.max(1, 2 / cam.z);
+      const strip = (x0, y0, x1, y1) => { if (x1 > x0 && y1 > y0) c.drawImage(outer, (x0 + M) * OS, (y0 + M) * OS, (x1 - x0) * OS, (y1 - y0) * OS, x0, y0, x1 - x0, y1 - y0); };
+      if (oy0 < 0) strip(ox0, oy0, ox1, Math.min(oy1, e)); // top, corners included
+      if (oy1 > H) strip(ox0, Math.max(oy0, H - e), ox1, oy1); // bottom, corners included
+      const my0 = Math.max(oy0, 0), my1 = Math.min(oy1, H);
+      if (ox0 < 0) strip(ox0, my0, Math.min(ox1, e), my1); // left
+      if (ox1 > W) strip(Math.max(ox0, W - e), my0, ox1, my1); // right
     }
     // ground
     const sx0 = Math.max(0, visibleBounds.x0), sy0 = Math.max(0, visibleBounds.y0);
@@ -6621,15 +6806,15 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
       } else blit(c, 'bridge', b.x, b.y, 1, 1, b.angle);
     }
     // bog bubbles
-    if (inView(World.BOG.x, World.BOG.y, 220) && Math.random() < 0.3) {
+    if (inView(World.BOG.x, World.BOG.y, 220) && Math.random() < 0.3 * EMIT) {
       const a = Math.random() * TAU, d = Math.random();
       part(World.BOG.x + Math.cos(a) * World.BOG.rx * d * 0.8, World.BOG.y + Math.sin(a) * World.BOG.ry * d * 0.8, { kind: 'ring', r0: 2, r1: 9, life: 0.8, max: 0.8, color: 'rgba(170,200,90,0.6)', add: false, w: 1.5 });
     }
     // flat items: zones/telegraphs/thorn hazards/portal bases
     const portalsOpen = snap.phase === 'extract' || snap.phase === 'panic';
     for (const th of World.THORNS) if (inView(th.x, th.y)) blit(c, 'thorn', th.x, th.y, 1, snap.thorns && snap.thorns[th.id] === 0 ? 0.35 : 1);
-    for (const z of snap.zones) drawZone(c, z, t, me);
-    for (const tg of snap.telegraphs) drawTelegraph(c, tg, t);
+    for (const z of snap.zones) if (inView(z.x, z.y, zoneReach(z))) drawZone(c, z, t, me);
+    for (const tg of snap.telegraphs) if (inView(tg.x, tg.y, tgReach(tg))) drawTelegraph(c, tg, t);
     for (const pp of World.PORTALS) if (inView(pp.x, pp.y)) drawPortal(c, pp, portalsOpen, t, snap.players.some((p) => p.extracting > 0 && p.x != null && Math.hypot(p.x - pp.x, p.y - pp.y) < 100));
     // cauldron glow pools
     for (const cd of World.CAULDRONS) if (inView(cd.x, cd.y)) { c.save(); c.globalCompositeOperation = 'lighter'; glow(c, cd.x, cd.y - 20, 110, 'rgba(90,240,170,0.18)'); c.restore(); }
@@ -6655,19 +6840,34 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
     for (const f of FALLEN) if (inView(f.p.x, f.p.y)) list.push({ y: f.p.y - 1, f, k: 'fallen' });
     trackDeaths(snap.monsters, t);
     bakeQueued(fx.reduced ? 1 : 2);
-    for (const k of CORPSES) list.push({ y: k.y, cp: k, k: 'corpse' });
+    // corpses: finished ones are dropped here (also those that dissolved off screen), visible ones drawn
+    let nCorpse = 0;
+    for (const k of CORPSES) {
+      if ((t - k.t0) / k.dur >= 1) continue;
+      CORPSES[nCorpse++] = k;
+      if (inView(k.x, k.y, 260)) list.push({ y: k.y, cp: k, k: 'corpse' });
+    }
+    CORPSES.length = nCorpse;
     list.sort((a, b) => a.y - b.y);
 
     const mePl = snap.players[me];
     const actors = snap.players.filter((p) => p.alive && !p.extracted && p.x != null).concat(snap.monsters.filter((m) => m.alive));
     const behind = (x, y, wdt, hgt) => actors.some((e) => Math.abs(e.x - x) < wdt && e.y < y - 4 && e.y > y - hgt);
 
-    // dash afterimages
-    for (const p of snap.players) if (p.dashT > 0 && p.alive && !p.concealed && p.x != null && GHOSTS.length < 48) GHOSTS.push({ p: Object.assign({}, p, { dashT: 0, hurtT: 0 }), life: 0.28 });
+    // dash afterimages: at most one per wizard every 1/60 s (every frame at 60 fps), aged by real time; a
+    // ghost is born one 60 fps frame old, as when it was aged by 1/60 per frame before its first draw
+    for (const p of snap.players) {
+      if (!(p.dashT > 0 && p.alive && !p.concealed && p.x != null) || GHOSTS.length >= 48) continue;
+      const next = GHOST_NEXT.get(p.id);
+      if (next != null && t < next - 0.004) continue; // a few ms early is fine: frame times jitter
+      GHOST_NEXT.set(p.id, next != null && t - next < 1 / 60 ? next + 1 / 60 : t + 1 / 60);
+      GHOSTS.push({ p: Object.assign({}, p, { dashT: 0, hurtT: 0 }), t0: t - 1 / 60 });
+    }
     for (let i = GHOSTS.length - 1; i >= 0; i--) {
-      const gh = GHOSTS[i]; gh.life -= 1 / 60;
-      if (gh.life <= 0) { GHOSTS.splice(i, 1); continue; }
-      drawWizard(c, gh.p, t, { ghost: (gh.life / 0.28) * 0.35 });
+      const gh = GHOSTS[i], life = 0.28 - (t - gh.t0);
+      if (life <= 0) { GHOSTS.splice(i, 1); continue; }
+      if (!inView(gh.p.x, gh.p.y)) continue;
+      drawWizard(c, gh.p, t, { ghost: (life / 0.28) * 0.35 });
     }
     // ground shadows for every actor first, so no shadow ever lies on top of another character
     for (const it of list) {
@@ -6704,12 +6904,11 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
         }
         case 'obst': {
           const o = it.o;
-          const map = { pillar: 'pillar', column: 'column', brokenColumn: 'brokenColumn', wall: 'wall', shrine: 'shrine', crystalBig: 'crystalBig', cauldron: 'cauldron', standingStone: 'standingStone', boulder: 'boulder', giantMushroom: 'giantMushroom', deadTree: 'deadTree', rock: 'rock' };
-          const tall = { pillar: 120, column: 110, shrine: 90, crystalBig: 100, giantMushroom: 110, deadTree: 110, standingStone: 70, boulder: 60 }[o.kind] || 50;
+          const tall = OBST_TALL[o.kind] || 50;
           const a = behind(o.x, o.y, o.r + 14, tall) ? 0.45 : 1;
-          blit(c, map[o.kind] || 'rock', o.x, o.y, 1, a);
+          blit(c, OBST_SPRITE[o.kind] || 'rock', o.x, o.y, 1, a);
           if (o.kind === 'cauldron') {
-            for (let i = 0; i < 2; i++) if (Math.random() < 0.15) part(o.x + (Math.random() - 0.5) * 50, o.y - 52, { vy: -40, life: 0.9, max: 0.9, size: 4, color: '#7dffbf' });
+            for (let i = 0; i < 2; i++) if (Math.random() < 0.15 * EMIT) part(o.x + (Math.random() - 0.5) * 50, o.y - 52, { vy: -40, life: 0.9, max: 0.9, size: 4, color: '#7dffbf' });
           }
           if (o.kind === 'shrine') {
             const bob = Math.sin(t * 2) * 4;
@@ -6733,9 +6932,9 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
           if (!open) {
             const pulse = 0.5 + 0.5 * Math.sin(t * 3 + ch.id);
             c.save(); c.globalCompositeOperation = 'lighter';
-            glow(c, ch.x, ch.y - 10, (ch.hidden ? 48 : 36) + pulse * 8, `rgba(255,215,110,${0.28 + pulse * 0.18})`);
+            glowRGB(c, ch.x, ch.y - 10, (ch.hidden ? 48 : 36) + pulse * 8, '255,215,110', 0.28 + pulse * 0.18);
             c.restore();
-            if (Math.random() < 0.04 && !fx.reduced) part(ch.x + (Math.random() - 0.5) * 34, ch.y - 10 - Math.random() * 24, { kind: 'star', vy: -26, life: 0.8, max: 0.8, size: 2.2, color: '#fff2b8' });
+            if (Math.random() < 0.04 * EMIT && !fx.reduced) part(ch.x + (Math.random() - 0.5) * 34, ch.y - 10 - Math.random() * 24, { kind: 'star', vy: -26, life: 0.8, max: 0.8, size: 2.2, color: '#fff2b8' });
             // tiny anticipation wobble
             const wob = Math.sin(t * 9 + ch.id) * (pulse > 0.92 ? 0.05 : 0);
             blit(c, 'chest', ch.x, ch.y, 1, 1, wob);
@@ -6749,7 +6948,7 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
             const gr = c.createLinearGradient(ch.x, ch.y - 10, ch.x, ch.y - 10 - bh);
             gr.addColorStop(0, `rgba(255,225,140,${ba})`); gr.addColorStop(1, 'rgba(255,225,140,0)');
             c.fillStyle = gr; c.fillRect(ch.x - 16, ch.y - 10 - bh, 32, bh);
-            glow(c, ch.x, ch.y - 14, 50, `rgba(255,220,130,${ba})`);
+            glowRGB(c, ch.x, ch.y - 14, 50, '255,220,130', ba);
             c.restore();
             const lt = Math.min(since, 0.9);
             const ly = ch.y - 24 - 220 * lt + 420 * lt * lt, lx = ch.x + 40 * lt;
@@ -6796,7 +6995,7 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
           if (p.extracting > 0) {
             // portal swirl: converging motes + runic progress ring
             c.save(); c.globalCompositeOperation = 'lighter';
-            glow(c, p.x, p.y - 30, 50 + p.extracting * 40, `rgba(190,246,255,${0.25 + p.extracting * 0.35})`);
+            glowRGB(c, p.x, p.y - 30, 50 + p.extracting * 40, '190,246,255', 0.25 + p.extracting * 0.35);
             for (let i = 0; i < 10; i++) {
               const a = t * (3 + p.extracting * 6) + (i / 10) * TAU, rr = 70 * (1 - ((t * 1.5 + i / 10) % 1));
               ell(c, p.x + Math.cos(a) * rr, p.y - 30 + Math.sin(a) * rr * 0.6, 2.4, 2.4, '#e8fdff');
@@ -6817,7 +7016,7 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
       }
     }
     // flasks + shots above props
-    for (const f of snap.flasks) drawFlask(c, f, t);
+    for (const f of snap.flasks) if (inView(f.x, f.y, 100)) drawFlask(c, f, t);
     for (const s of snap.shots) if (inView(s.x, s.y)) drawShot(c, s, t);
     drawParticles(c, false);
     c.save(); c.globalCompositeOperation = 'lighter'; drawParticles(c, true); c.restore();
@@ -6840,13 +7039,13 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
     for (const z of snap.zones) lights.push({ x: z.x, y: z.y, r: z.r * 1.4, a: 0.7 });
     for (const q of snap.pickups) if (q.herb && inView(q.x, q.y)) lights.push({ x: q.x, y: q.y - 12, r: 80, a: 0.75 }); // herbs light their spot
     lights.push({ x: CX, y: CY, r: 200, a: 0.5 });
-    lighting(c, lights, w, h, cam, snap.phase, t);
+    lighting(c, lights, w, h, cam, snap.phase, t, shakeX, shakeY);
 
     BASE.z = cam.z; BASE.ox = w / 2 - cam.x * cam.z + shakeX; BASE.oy = h / 2 - cam.y * cam.z + shakeY;
     c.setTransform(cam.z, 0, 0, cam.z, BASE.ox, BASE.oy);
     // additive glows on top of lighting for magic sources
     c.save(); c.globalCompositeOperation = 'lighter';
-    for (const s of snap.shots) if (inView(s.x, s.y)) glow(c, s.x, s.y, 26, hexA(FX_COLORS[s.fx] || '#ffffff', 0.35));
+    for (const s of snap.shots) if (inView(s.x, s.y)) glowRGB(c, s.x, s.y, 26, hexRGB(FX_COLORS[s.fx] || '#ffffff'), 0.35);
     for (const d of World.DECOR) if (d.kind === 'crystal' && inView(d.x, d.y)) glowRGB(c, d.x, d.y - 12, 22, '140,240,230', 0.22);
     for (const q of snap.pickups) if (q.herb && inView(q.x, q.y)) { // a breathing halo above the darkness, so herbs call you over
       const p = 0.5 + 0.5 * Math.sin(t * 3.2 + q.id * 1.7);
@@ -6864,9 +7063,14 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
       const danger = 1 - mePl.hp / (mePl.maxHp * 0.3);
       const beat = Math.pow(Math.max(0, Math.sin(t * 7.2)), 6);
       const a = 0.25 + danger * 0.3 + beat * (fx.reduced ? 0 : 0.2);
-      const vg = c.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.3, w / 2, h / 2, Math.max(w, h) * 0.72);
-      vg.addColorStop(0, 'rgba(120,0,10,0)'); vg.addColorStop(1, `rgba(150,0,16,${a})`);
-      c.fillStyle = vg; c.fillRect(0, 0, w, h);
+      // one gradient per canvas size with a full-alpha outer stop, faded by globalAlpha: the inner stop is
+      // transparent, so this equals an outer stop of alpha a (premultiplied or not)
+      if (!VIG || VIG.w !== w || VIG.h !== h) {
+        const g = c.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.3, w / 2, h / 2, Math.max(w, h) * 0.72);
+        g.addColorStop(0, 'rgba(120,0,10,0)'); g.addColorStop(1, 'rgba(150,0,16,1)');
+        VIG = { g, w, h };
+      }
+      c.globalAlpha = Math.max(0, Math.min(1, a)); c.fillStyle = VIG.g; c.fillRect(0, 0, w, h); c.globalAlpha = 1;
     }
     // cinematic letterbox (boss intro)
     if (frame.cinema > 0) {
@@ -6887,13 +7091,16 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
   // Flow streaks: short bright ripples drifting downstream at different speeds and positions, faster in
   // the middle of the stream than near the banks, like real current.
   const STREAKS = [];
+  let RIVER_BOX = null, WF_GRAD = null; // river bounding box; the waterfall's two constant gradients (world space)
+  const WF_STREAK_COL = [0, 1, 2, 3].map((k) => `rgba(255,255,255,${0.22 + k * 0.08})`);
   function streaksFor(P, n, seed) {
     const r = World.mulberry(seed), L = P[P.length - 1].s, out = [];
     for (let i = 0; i < n; i++) { const u = (r() * 2 - 1) * 0.75; out.push({ u, s0: r() * L, len: 14 + r() * 30, sp: (46 + r() * 22) * (1 - Math.abs(u) * 0.55), a: 0.12 + r() * 0.2, L }); }
     return out;
   }
   function flowLayer(c, P, half, list, t) {
-    c.lineCap = 'round';
+    // one stroke colour, each streak's alpha as globalAlpha (same result as an rgba() string per streak)
+    c.lineCap = 'round'; c.strokeStyle = 'rgb(200,240,240)'; c.lineWidth = 1.6;
     for (const k of list) {
       const s = (k.s0 + t * k.sp) % k.L;
       const [x0, y0] = riverPoint(P, s, k.u, half);
@@ -6902,8 +7109,9 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
       const [x2, y2] = riverPoint(P, s + k.len, k.u, half);
       const fade = Math.min(1, s / 60, (k.L - s) / 60);
       c.beginPath(); c.moveTo(x0, y0); c.quadraticCurveTo(x1, y1, x2, y2);
-      c.strokeStyle = `rgba(200,240,240,${k.a * fade})`; c.lineWidth = 1.6; c.stroke();
+      c.globalAlpha = k.a * fade; c.stroke();
     }
+    c.globalAlpha = 1;
   }
   function bankFoam(c, P, half, t) {
     c.save(); c.setLineDash([6, 14, 3, 18]); c.lineWidth = 1.8; c.lineJoin = 'round';
@@ -6924,12 +7132,18 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
   function drawWater(c, t) {
     const RP = World.RIVER_OUT_PATH, half = World.riverHalfAt;
     if (!STREAKS.length) { STREAKS.push(streaksFor(RP, 140, 31), streaksFor(World.STREAM_PATH, 24, 57)); }
+    if (!RIVER_BOX) { // bounding box of the river, for skipping the sheen when it is off screen
+      RIVER_BOX = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+      for (const p of RP) { const h = Math.abs(half(p.s)) + 4; RIVER_BOX.x0 = Math.min(RIVER_BOX.x0, p.x - h); RIVER_BOX.x1 = Math.max(RIVER_BOX.x1, p.x + h); RIVER_BOX.y0 = Math.min(RIVER_BOX.y0, p.y - h); RIVER_BOX.y1 = Math.max(RIVER_BOX.y1, p.y + h); }
+    }
     c.save();
     // a faint moving sheen over the whole surface, so the water never sits still
-    c.globalAlpha = 0.06 + Math.sin(t * 0.7) * 0.025;
-    c.fillStyle = 'rgba(150,215,220,1)';
-    ribbon(c, RP, (p) => half(p.s) - 2); c.fill();
-    c.globalAlpha = 1;
+    if (boxInView(RIVER_BOX.x0, RIVER_BOX.y0, RIVER_BOX.x1, RIVER_BOX.y1)) {
+      c.globalAlpha = 0.06 + Math.sin(t * 0.7) * 0.025;
+      c.fillStyle = 'rgba(150,215,220,1)';
+      ribbon(c, RP, (p) => half(p.s) - 2); c.fill();
+      c.globalAlpha = 1;
+    }
     flowLayer(c, RP, half, STREAKS[0], t);
     bankFoam(c, RP, half, t);
     if (World.OUTER && visibleBounds.y0 < 0) { flowLayer(c, World.STREAM_PATH, () => 18, STREAKS[1], t * 1.4); bankFoam(c, World.STREAM_PATH, () => 18, t * 1.4); }
@@ -6938,15 +7152,19 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
       const s = (i * 157.3 + t * 20) % RP[RP.length - 1].s, u = Math.sin(i * 12.9) * 0.6;
       const [x, y] = riverPoint(RP, s, u, half);
       const a = Math.max(0, Math.sin(t * 2.3 + i * 1.7));
-      if (a > 0.6 && inView(x, y, 20)) { ell(c, x, y, 3.2, 1.1, `rgba(235,252,255,${(a - 0.6) * 1.6})`); }
+      if (a > 0.6 && inView(x, y, 20)) { c.globalAlpha = (a - 0.6) * 1.6; ell(c, x, y, 3.2, 1.1, 'rgb(235,252,255)'); c.globalAlpha = 1; }
     }
     c.restore();
     const P2 = World.POND;
-    ell(c, P2.x, P2.y, P2.rx * 0.95, P2.ry * 0.92, `rgba(150,215,220,${0.06 + Math.sin(t * 0.7) * 0.025})`);
-    for (let i = 0; i < 3; i++) {
-      const k = (t * 0.4 + i / 3) % 1;
-      c.beginPath(); c.ellipse(P2.x, P2.y - 20, 30 + k * 70, 12 + k * 30, 0, 0, TAU);
-      c.strokeStyle = `rgba(190,240,250,${0.35 * (1 - k)})`; c.lineWidth = 2; c.stroke();
+    // pond sheen and ripples (the ripples reach 100 x 42 around a point 20 above the centre)
+    const pr = Math.max(P2.rx, P2.ry, 110);
+    if (boxInView(P2.x - pr, P2.y - 20 - pr, P2.x + pr, P2.y + pr)) {
+      ell(c, P2.x, P2.y, P2.rx * 0.95, P2.ry * 0.92, `rgba(150,215,220,${0.06 + Math.sin(t * 0.7) * 0.025})`);
+      for (let i = 0; i < 3; i++) {
+        const k = (t * 0.4 + i / 3) % 1;
+        c.beginPath(); c.ellipse(P2.x, P2.y - 20, 30 + k * 70, 12 + k * 30, 0, 0, TAU);
+        c.strokeStyle = `rgba(190,240,250,${0.35 * (1 - k)})`; c.lineWidth = 2; c.stroke();
+      }
     }
     // waterfall: a curved, shaded sheet from the rock lip into the pond, with foam where it lands
     const WF = World.WATERFALL, top = -4, bot = P2.y - P2.ry * 0.5, hw = WF.w / 2 - 8;
@@ -6958,47 +7176,52 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
       c.lineTo(WF.x + hw + 12, bot);
       c.bezierCurveTo(WF.x + hw + 2, bot - 22, WF.x + hw + 4, top + 24, WF.x + hw, top);
       c.closePath();
-      const g = c.createLinearGradient(0, top, 0, bot);
-      g.addColorStop(0, 'rgba(120,200,220,0.82)'); g.addColorStop(0.5, 'rgba(90,170,200,0.72)'); g.addColorStop(1, 'rgba(220,246,252,0.88)');
-      c.fillStyle = g; c.fill();
+      if (!WF_GRAD) { // world-space gradients with fixed stops: built once, valid under any camera transform
+        const g = c.createLinearGradient(0, top, 0, bot);
+        g.addColorStop(0, 'rgba(120,200,220,0.82)'); g.addColorStop(0.5, 'rgba(90,170,200,0.72)'); g.addColorStop(1, 'rgba(220,246,252,0.88)');
+        const sg = c.createLinearGradient(WF.x - hw - 12, 0, WF.x + hw + 12, 0);
+        sg.addColorStop(0, 'rgba(8,40,60,0.45)'); sg.addColorStop(0.22, 'rgba(8,40,60,0)'); sg.addColorStop(0.7, 'rgba(255,255,255,0.08)'); sg.addColorStop(1, 'rgba(8,40,60,0.4)');
+        WF_GRAD = { g, sg };
+      }
+      c.fillStyle = WF_GRAD.g; c.fill();
       c.clip();
-      const sg = c.createLinearGradient(WF.x - hw - 12, 0, WF.x + hw + 12, 0);
-      sg.addColorStop(0, 'rgba(8,40,60,0.45)'); sg.addColorStop(0.22, 'rgba(8,40,60,0)'); sg.addColorStop(0.7, 'rgba(255,255,255,0.08)'); sg.addColorStop(1, 'rgba(8,40,60,0.4)');
-      c.fillStyle = sg; c.fillRect(WF.x - hw - 14, top, hw * 2 + 28, bot - top);
+      c.fillStyle = WF_GRAD.sg; c.fillRect(WF.x - hw - 14, top, hw * 2 + 28, bot - top);
       for (let i = 0; i < 13; i++) {
         const x = WF.x - hw + 4 + i * ((hw * 2 - 8) / 12) + Math.sin(i * 7.1) * 2, sp = 150 + (i * 37) % 60, off = (t * sp + i * 41) % 70;
-        for (let yy = top - 70 + off; yy < bot; yy += 70) line(c, [[x, yy], [x + 0.5, yy + 26 + (i % 3) * 6]], `rgba(255,255,255,${0.22 + (i % 4) * 0.08})`, 1.6 + (i % 2));
+        for (let yy = top - 70 + off; yy < bot; yy += 70) line(c, [[x, yy], [x + 0.5, yy + 26 + (i % 3) * 6]], WF_STREAK_COL[i % 4], 1.6 + (i % 2));
       }
       c.restore();
       line(c, [[WF.x - hw + 4, top + 2], [WF.x + hw - 4, top + 2]], 'rgba(235,252,255,0.35)', 2); // water curling over the lip
       for (let i = 0; i < 4; i++) { // spray mist rising where the falls hit the pond
         const k = (t * 0.25 + i / 4) % 1;
-        glow(c, WF.x + Math.sin(i * 2.4 + t * 0.6) * hw * 0.6, bot - k * 40, 46 + k * 30, `rgba(220,244,250,${0.22 * (1 - k)})`);
+        glowRGB(c, WF.x + Math.sin(i * 2.4 + t * 0.6) * hw * 0.6, bot - k * 40, 46 + k * 30, '220,244,250', 0.22 * (1 - k));
       }
       for (let i = 0; i < 5; i++) { // foam
         const k = (t * 0.9 + i / 5) % 1, fx = WF.x + (i - 2) * hw * 0.42;
-        ell(c, fx, bot + 2 + k * 6, 16 + k * 14, 6 + k * 4, `rgba(240,252,255,${0.55 * (1 - k)})`);
+        c.globalAlpha = 0.55 * (1 - k); ell(c, fx, bot + 2 + k * 6, 16 + k * 14, 6 + k * 4, 'rgb(240,252,255)');
       }
+      c.globalAlpha = 1;
       ell(c, WF.x, bot + 4, hw + 16, 9, 'rgba(235,250,255,0.35)');
     }
-    if (inView(WF.x, P2.y, 80) && Math.random() < 0.6) part(WF.x + (Math.random() - 0.5) * WF.w * 0.8, P2.y - 30, { vx: (Math.random() - 0.5) * 60, vy: -40 - Math.random() * 40, life: 0.8, max: 0.8, size: 4, color: 'rgba(230,250,255,0.6)', add: false, grav: 60 });
+    if (inView(WF.x, P2.y, 80) && Math.random() < 0.6 * EMIT) part(WF.x + (Math.random() - 0.5) * WF.w * 0.8, P2.y - 30, { vx: (Math.random() - 0.5) * 60, vy: -40 - Math.random() * 40, life: 0.8, max: 0.8, size: 4, color: 'rgba(230,250,255,0.6)', add: false, grav: 60 });
   }
 
   /** Depth haze over the decorative forest: clear at the map edge, deep green-blue toward the far trees. */
   function outerHaze(c) {
     const M = World.OUTER; if (!M) return;
     const b = visibleBounds; if (b.x0 > 0 && b.y0 > 0 && b.x1 < W && b.y1 < H) return;
-    const col = (a) => `rgba(8,24,22,${a})`;
-    const band = (x0, y0, x1, y1, gx0, gy0, gx1, gy1) => {
-      const g = c.createLinearGradient(gx0, gy0, gx1, gy1);
-      g.addColorStop(0, col(0)); g.addColorStop(0.35, col(0.18)); g.addColorStop(1, col(0.62));
-      c.fillStyle = g; c.fillRect(x0, y0, x1 - x0, y1 - y0);
-    };
-    band(-M, -M, W + M, 0, 0, 0, 0, -M);
-    band(-M, H, W + M, H + M, 0, H, 0, H + M);
-    band(-M, 0, 0, H, 0, 0, -M, 0);
-    band(W, 0, W + M, H, W, 0, W + M, 0);
+    if (!HAZE) { // four world-space bands with fixed gradients, built once
+      const col = (a) => `rgba(8,24,22,${a})`;
+      const band = (x0, y0, x1, y1, gx0, gy0, gx1, gy1) => {
+        const g = c.createLinearGradient(gx0, gy0, gx1, gy1);
+        g.addColorStop(0, col(0)); g.addColorStop(0.35, col(0.18)); g.addColorStop(1, col(0.62));
+        return { x0, y0, x1, y1, g };
+      };
+      HAZE = [band(-M, -M, W + M, 0, 0, 0, 0, -M), band(-M, H, W + M, H + M, 0, H, 0, H + M), band(-M, 0, 0, H, 0, 0, -M, 0), band(W, 0, W + M, H, W, 0, W + M, 0)];
+    }
+    for (const k of HAZE) if (boxInView(k.x0, k.y0, k.x1, k.y1)) { c.fillStyle = k.g; c.fillRect(k.x0, k.y0, k.x1 - k.x0, k.y1 - k.y0); }
   }
+  let HAZE = null;
 
   const flies = [];
   function ambient(c, t) {
@@ -7009,18 +7232,23 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
       if (!inView(x, y, 20)) continue;
       const a = 0.4 + Math.sin(t * 3 * f.s + f.p) * 0.4;
       if (a <= 0.05) continue;
-      glow(c, x, y, 10, `rgba(220,255,160,${a * 0.6})`);
-      ell(c, x, y, 1.4, 1.4, `rgba(255,255,220,${a})`);
+      glowRGB(c, x, y, 10, '220,255,160', a * 0.6);
+      c.globalAlpha = a; ell(c, x, y, 1.4, 1.4, 'rgb(255,255,220)'); c.globalAlpha = 1;
     }
     c.restore();
     // drifting leaves
-    if (Math.random() < 0.08) part(visibleBounds.x0 + Math.random() * (visibleBounds.x1 - visibleBounds.x0), visibleBounds.y0 - 10, { kind: 'leaf', vx: 20 + Math.random() * 30, vy: 40 + Math.random() * 30, life: 6, max: 6, size: 4, color: Math.random() < 0.5 ? '#7cc36a' : '#d4a050', add: false, drag: 1 });
+    if (Math.random() < 0.08 * EMIT) part(visibleBounds.x0 + Math.random() * (visibleBounds.x1 - visibleBounds.x0), visibleBounds.y0 - 10, { kind: 'leaf', vx: 20 + Math.random() * 30, vy: 40 + Math.random() * 30, life: 6, max: 6, size: 4, color: Math.random() < 0.5 ? '#7cc36a' : '#d4a050', add: false, drag: 1 });
   }
 
   function drawRing(c, r, t) {
     c.save();
     c.beginPath();
-    c.rect(-200, -200, W + 400, H + 400);
+    // tint everything outside the ring: the rect spans the whole view (the camera shows up to ~300 units past
+    // the map edge) and the whole ring, so the even-odd fill never leaves an untinted strip or tints inside
+    const b = visibleBounds;
+    const x0 = Math.min(-200, b.x0, CX - r) - 40, y0 = Math.min(-200, b.y0, CY - r * 0.9) - 40;
+    const x1 = Math.max(W + 200, b.x1, CX + r) + 40, y1 = Math.max(H + 200, b.y1, CY + r * 0.9) + 40;
+    c.rect(x0, y0, x1 - x0, y1 - y0);
     c.ellipse(CX, CY, r, r * 0.9, 0, 0, TAU);
     c.fillStyle = 'rgba(70,20,90,0.36)';
     c.fill('evenodd');
@@ -7069,8 +7297,8 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
   }
 
   // ---------------------------------------------------- event-driven FX ---
-  const chestOpenAt = {};
-  const GHOSTS = []; // chestId -> fx.t when opened (lid-pop animation)
+  const chestOpenAt = {}; // chestId -> fx.t when opened (lid-pop animation)
+  const GHOSTS = [], GHOST_NEXT = new Map(); // dash afterimages {p, t0}; wizard id -> earliest next spawn time
   // When a wizard kills a wizard, the victim's essence visibly streams into the killer: a gold river of
   // orbs that homes in on them. It shows the rule (kill = take their essence) with no words.
   const STEALS = [];
@@ -7276,7 +7504,22 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
     c.restore();
   }
 
-  window.Art = { DEBUG, render, updateFX, onEvent, minimap, portrait, drawWizard, drawMonster, fx, FX_COLORS, burst, ring, text, hexA, addShake, hitstop, flash, punch, elementBurst, particleCount: () => nP };
+  /**
+   * Forget everything that belongs to the scene being left: motion trackers (so a wizard does not crossfade from
+   * the menu demo's hero), last-seen monsters and wizards (so demo monsters do not dissolve at match start),
+   * corpses, fallen wizards, dash afterimages, shot trails, boss ward state, essence streams, chest lid timers,
+   * particles, floating text and the shake / flash / hit-stop / slow-mo / zoom punch. Baked art is kept.
+   * Call on every switch between the menu demo and a match (both ways), before the first frame of the new scene.
+   */
+  function reset() {
+    MOTION.clear(); LAST_MON.clear(); LAST_WIZ.clear(); BOSS_FX.clear(); trails.clear(); GHOST_NEXT.clear();
+    CORPSES.length = 0; FALLEN.length = 0; GHOSTS.length = 0; STEALS.length = 0; TEXTS.length = 0;
+    for (const k of Object.keys(chestOpenAt)) delete chestOpenAt[k];
+    nP = 0;
+    fx.shake = 0; fx.flash = 0; fx.hitstop = 0; fx.slowmo = 0; fx.zoomPunch = 0;
+  }
+
+  window.Art = { DEBUG, render, updateFX, onEvent, minimap, portrait, drawWizard, drawMonster, fx, FX_COLORS, burst, ring, text, hexA, addShake, hitstop, flash, punch, elementBurst, reset, prewarm, particleCount: () => nP };
 })();
 
 </script>
@@ -7674,6 +7917,12 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
     get(k, d) { try { const v = localStorage.getItem('pp_' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem('pp_' + k, JSON.stringify(v)); } catch (e) { /* private mode */ } },
   };
+  /** sessionStorage can throw too (blocked storage, sandboxed frames): never let it break the page. */
+  const tabStore = {
+    get(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { sessionStorage.setItem(k, v); } catch (e) { /* blocked */ } },
+    del(k) { try { sessionStorage.removeItem(k); } catch (e) { /* blocked */ } },
+  };
   const settings = Object.assign({ master: 0.8, music: 0.5, sfx: 0.8, shake: true, fps: false, hints: true, auto: true, reduced: matchMedia('(prefers-reduced-motion: reduce)').matches, name: '', hero: 0 }, store.get('settings', {}));
   const profile = Object.assign({ matches: 0, extractions: 0, wins: 0, kills: 0, chests: 0, bestLoot: 0, crits: 0, wards: 0, bosses: 0, elites: 0, heroes: {}, achievements: {}, daily: {} }, store.get('profile', {}));
   const saveSettings = () => store.set('settings', settings);
@@ -7794,7 +8043,8 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
     document.querySelectorAll('[data-open]').forEach((b) => (b.onclick = () => openModal(b.dataset.open)));
     $('accountStrip').onclick = () => openModal('profile');
     document.querySelectorAll('.modal [data-close]').forEach((b) => (b.onclick = () => closeModals()));
-    document.querySelectorAll('.modal').forEach((m) => m.addEventListener('pointerdown', (e) => { if (e.target === m) closeModals(); }));
+    // the wallet guide holds the only Try again, so a stray tap beside it must not close it (it has its own Hide)
+    document.querySelectorAll('.modal:not(#walletGuide)').forEach((m) => m.addEventListener('pointerdown', (e) => { if (e.target === m) closeModals(); }));
     // settings
     document.querySelectorAll('[data-vol]').forEach((inp) => {
       inp.value = Math.round(settings[inp.dataset.vol] * 100);
@@ -7895,17 +8145,37 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
     setBind('mouse' + e.button);
   }, true);
   addEventListener('contextmenu', (e) => { if (rebinding || e.target.closest('#ctlList')) e.preventDefault(); }, true);
+  let modalReturn = null; // where keyboard focus goes back to when the open modal closes
   function openModal(name) {
+    const back = modalReturn || (document.activeElement && document.activeElement !== document.body ? document.activeElement : null);
     closeModals();
+    modalReturn = back;
     if (name === 'profile') renderProfile();
     if (name === 'proof') renderProof();
     if (name === 'help') { renderBriefs(); renderHelpKeys(); }
-    if (name === 'settings') renderControls();
+    if (name === 'settings') { renderControls(); $('leaveMatch').hidden = !(scene === 'play' && !camp.on); }
     refreshKeyLabels();
-    $('modal-' + name).hidden = false;
+    const m = $('modal-' + name);
+    m.hidden = false;
+    try { m.focus({ preventScroll: true }); } catch (e) { /* old browser */ }
     Sound.play('ui');
   }
-  function closeModals() { rebinding = null; document.querySelectorAll('.modal').forEach((m) => (m.hidden = true)); }
+  /** Closes every modal except the wallet guide, which only its own Hide button (or Escape) closes. */
+  function closeModals() {
+    rebinding = null;
+    const open = [...document.querySelectorAll('.modal:not(#walletGuide)')].filter((m) => !m.hidden);
+    open.forEach((m) => (m.hidden = true));
+    if (open.some((m) => m.contains(document.activeElement))) document.activeElement.blur(); // never leave game keys typing into a hidden field
+    const back = modalReturn; modalReturn = null;
+    if (open.length && back && back.isConnected && back.getClientRects().length) { try { back.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
+  }
+  /** Escape closes the top open modal; with none open during play it opens Settings. */
+  addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || rebinding) return; // while rebinding, Escape only cancels the rebind
+    const open = [...document.querySelectorAll('.modal')].filter((m) => !m.hidden).pop();
+    if (open) { e.preventDefault(); if (open.id === 'walletGuide') hideWalletGuide(); else closeModals(); return; }
+    if (scene === 'play' && !typing()) { e.preventDefault(); openModal('settings'); }
+  });
 
   // ------------------------------------------------------ daily challenge --
   const DAILIES = [
@@ -8084,6 +8354,7 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
       <div class="pf-ratio" title="How your matches ended"><i class="w" style="width:${w}%"></i><i class="e" style="width:${e}%"></i><i class="l"></i></div>
       <div class="pf-legend"><span class="w">Champion ${rate(m.wins)}%</span><span class="e">Escaped ${rate(Math.max(0, m.escapes - m.wins))}%</span><span class="l">Fell or got lost ${rate(m.matches - m.escapes)}%</span></div>
       ${m.wallet ? `<div class="res-h">Prizes</div><div id="accPrizeList" class="pf-prizes"><p class="muted small">${m.history.some((h) => h.realmId) ? 'Reading your realms from the contract…' : 'No Prize Matches yet. The winner takes 80% of the pool, paid in test tokens on Sepolia.'}</p></div>` : ''}
+      ${PV && PV.enabled() ? '<div class="res-h">Seasons</div><div id="pfSeasons" class="pf-seasons"><p class="muted small">Reading the seasons from Sepolia…</p></div>' : ''}
       <div class="res-h">Wizards</div>
       <div class="pf-heroes">${heroesHtml}</div>
       ${m.wallet ? `<div class="res-h">Recent matches</div>${hist ? `<ol class="standings-list pf-history">${hist}</ol>` : '<p class="muted small" style="text-align:center">No matches on this wallet yet. Play one and it shows up here.</p>'}` : ''}
@@ -8106,13 +8377,116 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
     const cp = $('pfCopy');
     if (cp) cp.onclick = () => { navigator.clipboard && navigator.clipboard.writeText(addr).then(() => { cp.textContent = 'Copied'; setTimeout(() => (cp.textContent = 'Copy'), 1400); }); };
     const lo = $('pfLogout');
-    if (lo) lo.onclick = () => { PV.signOut(); account = null; accountChanged(); renderLocalProfile(); toast('Signed out. Your record stays with your wallet.', 2600); };
+    // the match server ties the wallet to the socket's session too: drop both, the next connection starts fresh
+    if (lo) lo.onclick = () => { PV.signOut(); dropServerSession(); account = null; accountChanged(); renderLocalProfile(); toast('Signed out. Your record stays with your wallet.', 2600); };
     const li = $('pfLogin');
     if (li) li.onclick = async () => {
       li.disabled = true; li.textContent = 'Check your wallet…';
       try { await connect(); await PV.connect(); } catch (e) { /* the wallet panel shows the error */ }
       if (await fetchAccount()) renderAccountProfile(account); else { li.disabled = false; li.textContent = 'Connect wallet'; }
     };
+    loadPfSeasons();
+  }
+
+  // ---- seasons, read straight from the season contract on Sepolia ----
+  // Season points are encrypted, so while a season runs nobody (not even this server) can rank players.
+  // When it ends, the contract compares everyone's points under encryption and only the top 3 are decrypted.
+  // So the block shows exactly that: three sealed places, your own line, and last season's revealed top 3.
+  const SEASON_SPLIT = ['50%', '30%', '20%'];
+  const seasonNames = {}; // lower-case address -> username (public: names are shown in every match)
+  let pfSeasonData = null, seasonErr = '';
+  const tok = (v) => (Number(v) / 1e6).toLocaleString(undefined, { maximumFractionDigits: 2 });
+  const leftText = (sec) => {
+    sec = Math.max(0, Math.floor(sec));
+    const d = Math.floor(sec / 86400), hh = Math.floor((sec % 86400) / 3600), mm = Math.floor((sec % 3600) / 60);
+    return d ? `${d}d ${hh}h` : hh ? `${hh}h ${mm}m` : `${mm}m`;
+  };
+  const dayText = (t) => new Date(t * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  async function loadPfSeasons(refresh) {
+    if (!$('pfSeasons') || !PV || !PV.seasons) return;
+    seasonErr = '';
+    PV.onSeasons((d) => { pfSeasonData = d; namesThenDraw(); });
+    const d = await PV.seasons(refresh);
+    if (!$('pfSeasons')) return;
+    if (!d) { $('pfSeasons').innerHTML = '<p class="muted small">The seasons could not be read from Sepolia right now. Try again in a moment.</p>'; return; }
+    pfSeasonData = d;
+    namesThenDraw();
+  }
+  async function namesThenDraw() {
+    const d = pfSeasonData;
+    const want = [];
+    for (const k of ['weekly', 'monthly']) {
+      const p = d && d[k] && d[k].prev;
+      if (p && p.published) for (const w of p.winners) if (!/^0x0+$/.test(w) && !(w.toLowerCase() in seasonNames)) want.push(w);
+    }
+    if (want.length) {
+      try {
+        const r = await fetch('/api/names?a=' + want.join(','));
+        const got = r.ok ? await r.json() : {};
+        for (const w of want) seasonNames[w.toLowerCase()] = got[w.toLowerCase()] || '';
+      } catch (e) { /* addresses are shown instead */ }
+    }
+    drawPfSeasons();
+  }
+  function seasonCard(s, rules, me) {
+    const now = Date.now() / 1000;
+    const weekly = s.kind === 0, period = weekly ? 'week' : 'month';
+    const isMe = (a) => me && a.toLowerCase() === me.toLowerCase();
+    const who = (a) => (isMe(a) ? 'You' : seasonNames[a.toLowerCase()] ? escapeHtml(seasonNames[a.toLowerCase()]) : shortAddr(a));
+    const sealed = SEASON_SPLIT.map((pct, i) => `<li class="sealed"><span class="pos">${i + 1}</span><b>Sealed</b><em>${pct}</em></li>`).join('');
+    let you;
+    if (!s.mine) you = `<li class="me"><span class="pos">You</span><small>Connect your wallet to see your season.</small></li>`;
+    else {
+      const n = s.mine.matches, need = Math.max(0, rules.minMatches - n);
+      const pts = s.myPoints != null ? `<b class="pts">${s.myPoints} points</b>`
+        : n ? `<button class="link" type="button" data-sact="seasonPoints" data-kind="${s.kind}">reveal my points</button>` : '';
+      you = `<li class="me"><span class="pos">You</span><b>${n} Prize Match${n === 1 ? '' : 'es'}</b><small>${need ? `${need} more to be ranked` : 'in the ranking'}${pts ? ' · ' + pts : ''}</small></li>`;
+    }
+    let last = '';
+    const p = s.prev;
+    if (p && p.pool > 0n) {
+      if (p.published) {
+        const ws = p.winners.map((w, i) => ({ w, r: p.rewards[i], i })).filter((x) => !/^0x0+$/.test(x.w));
+        last = ws.length
+          ? `<div class="pf-last"><small>Last ${period}'s top 3</small><ol>${ws.map((x) => `<li class="${isMe(x.w) ? 'mine' : ''}"><span class="pos">${x.i + 1}</span><b>${who(x.w)}</b><em>${tok(x.r)}</em></li>`).join('')}</ol></div>`
+          : `<p class="pf-last muted small">Nobody played enough Prize Matches last ${period}, so its pool moved into this season.</p>`;
+        if (p.myClaim === 'ready') last += `<button class="primary pf-btn" type="button" data-sact="claimSeason" data-kind="${s.kind}" data-id="${p.id}">Claim ${tok(p.myReward)} cUSDTMock · by ${dayText(p.claimBy)}</button>`;
+        else if (p.myClaim === 'claimed') last += `<p class="muted small">You claimed your ${tok(p.myReward)} cUSDTMock.</p>`;
+        else if (p.myClaim === 'expired') last += `<p class="muted small">The claim window for your reward closed on ${dayText(p.claimBy)}.</p>`;
+      } else if (p.rankingDone) {
+        last = `<div class="pf-last"><small>Last ${period}'s top 3 has been picked under encryption.</small>${me ? `<button class="ghost pf-btn" type="button" data-sact="publishSeason" data-kind="${s.kind}" data-id="${p.id}">Reveal the winners</button>` : ''}</div>`;
+      } else if (now >= p.rankFrom) {
+        last = `<div class="pf-last"><small>Last ${period} has ended. Anyone can start the encrypted ranking.</small>${me ? `<button class="ghost pf-btn" type="button" data-sact="rank" data-kind="${s.kind}" data-id="${p.id}">Rank it</button>` : ''}</div>`;
+      } else last = `<p class="pf-last muted small">Last ${period}'s top 3 can be picked from ${dayText(p.rankFrom)}.</p>`;
+    }
+    return `<div class="pf-season">
+      <div class="pf-season-head"><b>${weekly ? 'Weekly' : 'Monthly'} season</b><span>ends in ${leftText(s.end - now)}</span></div>
+      <small class="pf-season-sub">Pool ${tok(s.pool)} cUSDTMock · ${s.participants} wizard${s.participants === 1 ? '' : 's'}</small>
+      <ol class="pf-top3">${sealed}${you}</ol>
+      ${last}
+    </div>`;
+  }
+  function drawPfSeasons() {
+    const box = $('pfSeasons'), d = pfSeasonData;
+    if (!box || !d || !d.weekly || !d.monthly) return;
+    const me = PV.account ? PV.account() : null;
+    const busy = PV.busyLabel ? PV.busyLabel() : '', err = seasonErr;
+    box.innerHTML = `<div class="pf-season-grid">${seasonCard(d.weekly, d.rules, me)}${seasonCard(d.monthly, d.rules, me)}</div>
+      ${busy ? `<p class="muted small pf-season-busy">${escapeHtml(busy)}…</p>` : err ? `<p class="name-msg bad">${escapeHtml(err)}</p>` : ''}
+      <p class="muted pf-note">Only Prize Matches count, and you need ${d.rules.minMatches} in a season to be ranked. Points stay encrypted on Sepolia,
+      so nobody can see the standings while a season runs, not even us. When it ends, the contract compares everyone's points without
+      decrypting them and reveals only the top 3, who share the pool 50 / 30 / 20 %. Your profile and match history are never reset.</p>`;
+    box.querySelectorAll('[data-sact]').forEach((b) => {
+      b.disabled = !!busy;
+      b.onclick = async () => {
+        b.disabled = true;
+        const before = PV.lastError(); // only an error from this action belongs here
+        await PV.seasonAction(b.dataset.sact, Number(b.dataset.kind), b.dataset.id);
+        const after = PV.lastError();
+        seasonErr = after && after !== before ? after : '';
+        drawPfSeasons();
+      };
+    });
   }
   // Achievement badges. A painted badge named ach-<id> in the art manifest replaces the stand-in icon.
   const ACH_ART = { firstEscape: 'fx-portalRing', champion: 'ban-victory', wardbreaker: 'icon-radiantShield', wardenfall: 'boss', critical: 'icon-flaskArcane',
@@ -8168,6 +8542,9 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
 
   // ========================================================== SCENES ==
   function setScene(s) {
+    // the menu backdrop and the queue flythrough draw a different world than the match: start the
+    // renderer's per-entity memory (motion, corpses, afterimages) fresh when switching to them
+    if (s !== scene && (s === 'menu' || s === 'queue')) Art.reset();
     scene = s;
     $('menu').hidden = s !== 'menu';
     if (s !== 'play' && camp.on) stopCamp();
@@ -8178,15 +8555,19 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
     $('touch').hidden = !(isTouch && s === 'play');
     clearInput();
     emit('scene', s);
-    if (s === 'menu') { renderDaily(); Sound.setIntensity(0); }
+    if (s === 'menu') { renderDaily(); Sound.setIntensity(0); if (wg.err) { wg.err = ''; wg.at = -1; hideWalletGuide(); } } // a failed join has nothing to retry here
+    syncQueueJoin();
   }
 
   function resetMatchState() {
+    Art.reset(); // nothing from the menu demo or the last match carries into this one
     snaps = []; view = null; lastEventId = 0; pred = null;
     selElement = A.HEROES[hero].element;
     Object.assign(matchStats, { crits: 0, wards: 0, chests: 0, kills: 0, elites: 0, boss: false, flasks: 0, minHp: 999, casts: 0, dashes: 0, moved: 0, lootExplained: false });
     matchXpNow = 0; $('xpNow').textContent = '0'; document.querySelectorAll('.xp-pop').forEach((x) => x.remove());
     hintStep = 0; hintShownAt = 0; resetTips();
+    hintsTrained = store.get('trained', false); hintExtractSeen = store.get('hintExtract', false); // read once per match, not every frame
+    flaskThrows.length = 0;
     streak.kills = []; streak.hexOk = []; streak.firstBlood = false; streak.life = 0; streak.unstoppable = false; cine = null;
     $('feed').innerHTML = '';
     hudCache.clear();
@@ -8271,40 +8652,94 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
   }
 
   // ============================================================ NETWORK ==
-  const net = { ws: null, token: sessionStorage.getItem('pp_token') || null, want: false, retry: 0, pingAt: 0, rtt: 0, queuedMode: null, code: null, lastSend: 0 };
+  const net = { ws: null, token: tabStore.get('pp_token') || null, want: false, retry: 0, retryT: 0, connecting: null, pingAt: 0, rtt: 0, queuedMode: null, code: null, lastSend: 0, lastQueue: null, requeueT: 0 };
   function wsUrl() { return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws'; }
+  /** Waiting in an online queue (the camp runs meanwhile). */
+  const queuedOnline = () => camp.on && camp.queue && !!net.queuedMode && net.queuedMode !== 'practice';
+  /** Should a dropped socket be reopened? Only while an online queue or match is on screen. */
+  const wantsLink = () => net.want && scene === 'play' && !!net.queuedMode && net.queuedMode !== 'practice';
   function connect() {
-    return new Promise((resolve, reject) => {
-      if (net.ws && net.ws.readyState === 1) return resolve();
+    if (net.ws && net.ws.readyState === 1 && !net.connecting) return Promise.resolve();
+    if (net.connecting) return net.connecting; // a socket is already opening: share its result
+    clearTimeout(net.retryT);
+    const p = new Promise((resolve, reject) => {
       if (location.protocol === 'file:') return reject(new Error('Online play needs the match server (npm start).'));
       let ws;
-      try { ws = new WebSocket(wsUrl()); } catch (e) { return reject(e); }
+      try { ws = new WebSocket(wsUrl()); } catch (e) { reject(e); scheduleReconnect(); return; }
       net.ws = ws; net.want = true;
       let opened = false;
-      ws.onopen = () => { opened = true; net.retry = 0; ws.send(JSON.stringify({ t: 'hello', resume: net.token })); };
+      ws.onopen = () => { opened = true; ws.send(JSON.stringify({ t: 'hello', resume: net.token })); };
       ws.onmessage = (e) => {
         let m; try { m = JSON.parse(e.data); } catch (err) { return; }
-        if (m.t === 'welcome') { net.token = m.token; sessionStorage.setItem('pp_token', m.token); if (PV) PV.resendAuth(); resolve(); }
+        if (m.t === 'welcome') { onWelcome(m); resolve(); }
         onServer(m);
       };
       ws.onclose = (e) => {
-        if (net.ws !== ws) return;
+        if (net.ws !== ws) { reject(new Error('Connection closed')); return; } // replaced or signed out
         net.ws = null;
-        if (!opened) { reject(new Error('Match server unavailable')); return; }
-        if (e.code === 4000) { toast('This match was opened in another tab.'); net.want = false; return; }
-        if (net.want && (scene === 'play' || scene === 'queue')) {
-          const delay = Math.min(4000, 400 * 2 ** net.retry++);
-          $('netInfo').textContent = 'RECONNECTING…';
-          setTimeout(() => { if (net.want) connect().catch(() => {}); }, delay);
-        }
+        if (opened && e.code === 4000) { toast('This match was opened in another tab.'); net.want = false; reject(new Error('Opened in another tab')); return; }
+        reject(new Error('Match server unavailable'));
+        scheduleReconnect();
       };
       ws.onerror = () => {};
     });
+    net.connecting = p;
+    const done = () => { if (net.connecting === p) net.connecting = null; };
+    p.then(done, done);
+    return p;
+  }
+  /** Reopen a dropped socket with growing pauses (capped at 30 s), for as long as the queue or match is on screen. */
+  function scheduleReconnect() {
+    clearTimeout(net.retryT);
+    if (!wantsLink()) return;
+    const delay = Math.min(30000, 500 * 2 ** Math.min(net.retry++, 6)) + Math.random() * 400;
+    setText('netInfo', 'RECONNECTING…');
+    net.retryT = setTimeout(() => {
+      if (!wantsLink() || net.ws) return;
+      connect().catch(() => { /* onclose schedules the next try */ });
+    }, delay);
+  }
+  function onWelcome(m) {
+    net.token = m.token; tabStore.set('pp_token', m.token);
+    net.retry = 0;
+    // a resumed session may be handed straight back into its running match (e.g. after a page reload): accept that
+    // 'start' / 'room' for a moment even though this page has not queued anything yet
+    net.resumeUntil = m.resumed ? Date.now() + 4000 : 0;
+    if (PV) PV.resendAuth();
+    if (!m.resumed && scene === 'play' && !local && !camp.on && net.queuedMode && net.queuedMode !== 'practice') {
+      // the server no longer knows this session (it restarted or we were away too long): the match is gone
+      net.queuedMode = null; queueDeadline = 0;
+      if (PV) PV.reset();
+      setScene('menu');
+      toast('The connection was lost for too long and the match could not be resumed.', 5000);
+      return;
+    }
+    if (queuedOnline()) {
+      // a dropped socket also drops us from a forming room: if the server does not send the room back, queue again
+      clearTimeout(net.requeueT);
+      net.requeueT = setTimeout(() => {
+        net.requeueT = 0;
+        if (!queuedOnline() || !net.lastQueue) return;
+        // a verified or prize queue gets a new realm: leave the old one properly first (sweep, keep a refund claimable)
+        if (PV && (net.lastQueue.mode === 'prize' || net.lastQueue.verified)) PV.abandon();
+        send(net.lastQueue);
+      }, 1000);
+    }
   }
   function send(m) { if (net.ws && net.ws.readyState === 1) { net.ws.send(JSON.stringify(m)); return true; } return false; }
   function leaveNetwork() {
     if (net.ws) { send({ t: 'leave' }); }
-    net.queuedMode = null;
+    net.queuedMode = null; queueDeadline = 0;
+    clearTimeout(net.requeueT); net.requeueT = 0;
+  }
+  /** Log out: close the socket and forget its session, so the next connection starts unauthenticated. */
+  function dropServerSession() {
+    clearTimeout(net.retryT); clearTimeout(net.requeueT); net.requeueT = 0;
+    net.want = false; net.queuedMode = null;
+    const ws = net.ws;
+    net.ws = null; net.connecting = null;
+    if (ws) { try { if (ws.readyState === 1) ws.send(JSON.stringify({ t: 'leave' })); ws.close(1000, 'signed out'); } catch (e) { /* already closed */ } }
+    net.token = null; tabStore.del('pp_token');
   }
   async function queueOnline(mode, code, extra) {
     if (local) { clearInterval(localTimer); local = null; }
@@ -8316,15 +8751,17 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
     }
     matchMode = mode === 'private' ? 'friends' : mode === 'solo' && extra && extra.verified ? 'verifiedSolo' : mode;
     net.queuedMode = mode; net.code = code || null;
-    send(Object.assign({ t: 'queue', mode, hero, name: playerName(), code, played: profile.matches }, extra || {}));
+    net.lastQueue = Object.assign({ t: 'queue', mode, hero, name: playerName(), code, played: profile.matches }, extra || {}); // sent again after a reconnect
+    send(net.lastQueue);
     if (mode !== 'solo') showQueue(mode, code);
     else setStatus('Opening your verified realm…');
   }
   // Verified modes need the chain layer configured on this server and a signed-in Sepolia wallet.
   let authWaiter = null;
   function waitForAuth(ms) {
+    if (authWaiter) authWaiter(false); // only one sign-in is awaited at a time
     return new Promise((resolve) => {
-      const done = (ok) => { clearTimeout(timer); authWaiter = null; resolve(ok); };
+      const done = (ok) => { clearTimeout(timer); if (authWaiter === done) authWaiter = null; resolve(ok); };
       const timer = setTimeout(() => done(false), ms);
       authWaiter = done;
     });
@@ -8373,7 +8810,9 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
     if (wg.err) { now = esc(wg.err); cls = 'bad'; }
     else if (wg.done >= WG.length - 1) { now = 'Verified on Sepolia. All set, have fun!' + txLink(wg.hash); cls = 'good'; }
     else if (wg.at === 2) {
-      if (wg.stage === 'wallet') now = (/operator/i.test(wg.kind) ? 'Your wallet is asking you to let the realm take exactly the entry (first time only).' : 'Your wallet is asking you to confirm the join.') + (late ? NO_WINDOW : ' Check the wallet window.');
+      // a new session key was made after the first join attempt: say why the wallet asks again, calmly
+      if (wg.note && (!wg.stage || wg.stage === 'wallet')) now = esc(wg.note) + (late ? NO_WINDOW : '');
+      else if (wg.stage === 'wallet') now = (/operator/i.test(wg.kind) ? 'Your wallet is asking you to let the realm take exactly the entry (first time only).' : 'Your wallet is asking you to confirm the join.') + (late ? NO_WINDOW : ' Check the wallet window.');
       else if (wg.stage === 'sent') now = (/operator/i.test(wg.kind) ? 'Approval sent. Waiting for Sepolia to confirm it, then your wallet asks for the join.' : 'Sent. Waiting for Sepolia to confirm it, usually 10 to 20 seconds.') + txLink(wg.hash);
       else if (wg.stage === 'confirmed') now = 'Confirmed on Sepolia.' + txLink(wg.hash);
       else now = 'Getting the transaction ready…';
@@ -8383,18 +8822,34 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
     $('wgRetry').hidden = !(wg.err && wg.at === 2);
     clearTimeout(wg.hintT);
     if (!late && !wg.err && wg.at >= 0) wg.hintT = setTimeout(renderWalletGuide, 8100 - (Date.now() - wg.since));
+    syncQueueJoin();
+  }
+  /** The guide holds the only Try again. Hidden with a failed join, the queue card offers the same retry. */
+  function syncQueueJoin() {
+    const b = $('queueJoin'); if (!b) return;
+    const verifiedQueue = queuedOnline() && (matchMode === 'verifiedSolo' || net.queuedMode === 'prize');
+    // after a failed join with the guide hidden, or a prize card closed before joining
+    const pending = PV && PV.pendingJoin && PV.pendingJoin();
+    b.hidden = !(verifiedQueue && ((wg.err && wg.at === 2 && $('walletGuide').hidden) || pending));
+  }
+  function hideWalletGuide() {
+    clearTimeout(wg.closeT);
+    const box = $('walletGuide');
+    if (box.contains(document.activeElement)) document.activeElement.blur(); // game keys go back to the game
+    box.hidden = true; syncQueueJoin();
   }
   function walletStep(name, d = {}) {
     clearTimeout(wg.closeT);
     const box = $('walletGuide');
-    const fresh = { err: '', stage: '', kind: '', hash: '', since: Date.now() };
+    const fresh = { err: '', note: '', stage: '', kind: '', hash: '', since: Date.now() };
     if (name === 'show') box.hidden = false;
     else if (name === 'stage') Object.assign(wg, { stage: d.stage, kind: d.kind || '', hash: d.hash || '', since: Date.now() });
     else if (name === 'connect') { Object.assign(wg, fresh, { at: 0, done: -1 }); box.hidden = false; }
     else if (name === 'sign') { Object.assign(wg, fresh, { at: 1, done: 0 }); box.hidden = false; }
     else if (name === 'signed') { Object.assign(wg, fresh, { at: 2, done: 1 }); }
     else if (name === 'join') { Object.assign(wg, fresh, { at: 2, done: 1, d }); box.hidden = false; }
-    else if (name === 'joined') { Object.assign(wg, { at: -1, done: 2, err: '', hash: d.hash || wg.hash }); wg.closeT = setTimeout(() => (box.hidden = true), 4000); }
+    else if (name === 'joined') { Object.assign(wg, { at: -1, done: 2, err: '', hash: d.hash || wg.hash }); wg.closeT = setTimeout(hideWalletGuide, 4000); }
+    else if (name === 'failed' && d.retrying) { Object.assign(wg, { err: '', note: d.error || '', stage: '', since: Date.now() }); box.hidden = false; }
     else if (name === 'failed') {
       const e = d.error || 'The wallet request did not go through.';
       wg.err = /reject|denied|cancel/i.test(e) ? `You declined it in the wallet, so nothing was sent. ${wg.at === 2 ? 'Press Try again when you are ready.' : 'Press Verified Match again when you are ready.'}` : e;
@@ -8403,10 +8858,21 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
     renderWalletGuide();
   }
   if (PV && PV.onWalletStep) PV.onWalletStep(walletStep);
-  $('wgHide').onclick = () => ($('walletGuide').hidden = true);
-  $('wgRetry').onclick = () => { if (PV && PV.retryJoin) PV.retryJoin(); };
+  $('wgHide').onclick = hideWalletGuide;
+  const retryJoin = () => { if (PV && PV.retryJoin) PV.retryJoin(); };
+  $('wgRetry').onclick = retryJoin;
+  $('queueJoin').onclick = () => { audioInit(); retryJoin(); };
 
-  async function ensureVerifiedWallet() {
+  /** One wallet check at a time: a second press gets the same answer, and both verified buttons wait. */
+  let walletCheck = null;
+  function ensureVerifiedWallet() {
+    if (walletCheck) return walletCheck;
+    const btns = [$('modeVerifiedSolo'), $('modePrize')];
+    btns.forEach((b) => { if (b) b.disabled = true; });
+    walletCheck = checkVerifiedWallet().finally(() => { walletCheck = null; btns.forEach((b) => { if (b) b.disabled = false; }); });
+    return walletCheck;
+  }
+  async function checkVerifiedWallet() {
     if (typeof window.Game.prizeHandler === 'function') return 'handled';
     if (!PV || !PV.enabled()) {
       toast('Verified mode is not configured on this server. Practice, Quick Play and Friends still work.', 5000);
@@ -8447,6 +8913,7 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
     $('inviteBox').hidden = mode !== 'private';
     $('hostStart').hidden = true;
     renderSlots([], null);
+    syncQueueJoin();
   }
   /** Queue seats: people first, then any NPC rival that has actually joined; every other seat is still
    *  searching (someone may still join, so it never says NPC before one arrives). */
@@ -8478,20 +8945,26 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
       if (PV) PV.handle(m); return;
     }
     if (m.t === 'auth' && authWaiter) authWaiter(!!m.ok);
+    const waitingOnline = (!!net.queuedMode && net.queuedMode !== 'practice') || Date.now() < (net.resumeUntil || 0);
+    if ((m.t === 'room' || m.t === 'start') && waitingOnline) { clearTimeout(net.requeueT); net.requeueT = 0; }
     switch (m.t) {
       case 'room':
+        if (!waitingOnline) break; // the player cancelled: a late room update must not reopen the queue
+        if (!net.queuedMode) { net.queuedMode = m.mode; net.code = m.code || null; } // resumed into a forming room after a reload
         if (scene !== 'queue' && scene !== 'play') showQueue(m.mode, m.code);
         renderSlots(m.humans, m.deadline);
         queueDeadline = m.deadline; queueHumans = m.humans.length;
         if (m.code) {
           $('inviteCode').textContent = m.code;
           $('inviteBox').hidden = false;
-          const me = m.humans.find((x) => x.host);
-          $('hostStart').hidden = !(m.mode === 'private' && me && m.humans.indexOf(me) === 0 && isHost(m));
+          $('hostStart').hidden = !(m.mode === 'private' && amRoomHost(m));
         }
         if (m.state === 'funding') { $('queueTitle').textContent = matchMode === 'verifiedSolo' ? 'Waiting for your join on Sepolia…' : 'Confirming deposits on Sepolia…'; if (matchMode !== 'verifiedSolo') setQueueStage(2); }
         break;
       case 'start':
+        if (!waitingOnline) break; // a start racing a Cancel
+        if (!net.queuedMode) net.queuedMode = m.mode; // resumed into a running match: this page is online again
+        net.resumeUntil = 0;
         slot = m.slot; engineMode = m.engineMode;
         if (!(m.mode === 'solo' && matchMode === 'verifiedSolo')) matchMode = m.mode === 'private' ? 'friends' : m.mode;
         if (scene !== 'play' || camp.on) { stopCamp(); resetMatchState(); enterPlay(); emit('matchStart', { mode: m.mode, engineMode, slot, room: m.room }); }
@@ -8500,13 +8973,32 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
         break;
       case 'snap': pushSnap(m.s); break;
       case 'end': setTimeout(() => showResults(m.report), 1500); emit('matchEnd', m.report); if (PV) PV.matchEnded(); break;
-      case 'cancelled': if (PV && PV.abandon) PV.abandon(); toast(m.reason || 'Match cancelled.', 5000); setScene('menu'); setStatus(m.reason || ''); break;
-      case 'error': toast(m.error, 5000); if (scene === 'queue') { setScene('menu'); setStatus(m.error); } break;
+      case 'cancelled': if (PV && PV.abandon) PV.abandon(); net.queuedMode = null; queueDeadline = 0; toast(m.reason || 'Match cancelled.', 5000); setScene('menu'); setStatus(m.reason || ''); break;
+      case 'error':
+        toast(m.error, 5000);
+        // a refused queue (bad invite code, full servers...): back to the menu, whether the camp was already up
+        // (queue camp) or not yet (a verified realm opens from the menu)
+        // (never while a match is running here: "finish your current match first" must not abandon it)
+        if (waitingOnline && !(scene === 'play' && !camp.on && view) && (queuedOnline() || scene === 'menu')) {
+          if (PV && PV.abandon) PV.abandon();
+          leaveNetwork(); setScene('menu'); setStatus('');
+        }
+        break;
       case 'pong': net.rtt = performance.now() - m.c; break;
       case 'left': break;
     }
   }
   function isHost(m) { return m.humans.length && m.humans[0].host && net.queuedMode === 'private' && !net.code; }
+  /** Private rooms: Start belongs to whoever hosts now. The server names our own seat in `you`; older servers
+   *  do not, so fall back to "I created this room". */
+  function amRoomHost(m) {
+    if (typeof m.you === 'number') {
+      const me = m.humans.find((x) => x.slot === m.you) || m.humans[m.you];
+      return !!(me && me.host);
+    }
+    const first = m.humans.find((x) => x.host);
+    return !!(first && m.humans.indexOf(first) === 0 && isHost(m));
+  }
   $('hostStart').onclick = () => send({ t: 'start' });
   $('queueCancel').onclick = () => { if (PV && PV.abandon) PV.abandon(); leaveNetwork(); setScene('menu'); setStatus(''); };
   $('copyInvite').onclick = () => {
@@ -8514,7 +9006,8 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
     (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => toast('Invite link copied.'), () => toast(url, 6000));
   };
   setInterval(() => {
-    if (camp.on && camp.queue && queueDeadline && net.queuedMode !== 'private') {
+    // online queues only: the Practice queue keeps its own clock in updateCamp
+    if (queuedOnline() && queueDeadline && net.queuedMode !== 'private') {
       const s = Math.max(0, Math.ceil((queueDeadline - Date.now()) / 1000));
       if (matchMode === 'verifiedSolo') { if (s > 0) $('queueTitle').textContent = `Warming up · ${fmtTime(s)}`; else if (!/Sepolia/.test($('queueTitle').textContent)) $('queueTitle').textContent = 'Waiting for your join on Sepolia…'; }
       else if (net.queuedMode !== 'prize') { $('queueTitle').textContent = s > 0 ? `In queue · ${fmtTime(s)} · ${queueHumans}/${A.SLOTS} players` : 'Opening the realm…'; if (s <= 0) setQueueStage(1); }
@@ -8554,6 +9047,7 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
    *  match starts when training ends; neither: the free camp from the menu. */
   function startCamp(opts = {}) {
     if (!opts.queue) leaveNetwork();
+    queueDeadline = 0; // an online queue sets its own deadline when the server's room message arrives
     const queueMode = matchMode;
     matchMode = opts.queue ? queueMode : 'camp'; engineMode = 'practice'; slot = 0;
     resetMatchState();
@@ -8850,7 +9344,7 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
           if (e.rare) { Sound.play('rare'); feed('Rare relic found!', '#ffd76a'); callout('RARE RELIC!', `+${e.value} essence`, '#ffe28a', null); }
           break;
         case 'chestOpened': if (e.slot === slot) { lootGained(); feed('Sealed loot claimed. Its value is confidential', '#e2b8ff'); emit('chestOpened', e); } break;
-        case 'hexRequest': if (e.slot === slot) { matchStats.flasks++; hexEl.set(e.actionId, selElement); emit('hexRequest', e); } break;
+        case 'hexRequest': if (e.slot === slot) { matchStats.flasks++; hexEl.set(e.actionId, thrownElement()); emit('hexRequest', e); } break;
         case 'hexDetail': if (e.slot === slot) matchStats.flasks += engineMode === 'verified' ? 0 : 1; break;
         case 'hexResult': {
           Sound.play('hex' + e.code);
@@ -8982,13 +9476,13 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
   addEventListener('keydown', (e) => {
     if (typing()) return;
     if (rebinding) return; // the Controls tab is waiting for a key
+    if (e.target && e.target.closest && e.target.closest('.modal:not([hidden]):not(#walletGuide)')) return; // Tab, Space and Enter belong to the open dialog
     const k = e.key.toLowerCase(), code = normCode(e.code || '');
     if (scene === 'play') {
       if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code) || Object.values(binds).includes(code)) e.preventDefault();
       const digit = /^(Digit|Numpad)([1-4])$/.exec(code);
       if (digit && !e.repeat) { selElement = Number(digit[2]) - 1; buildFlaskBar(); } // 1–4 throw that element
       if (code === binds.next && !e.repeat) cycleElement(1);
-      if (k === 'escape') openModal('settings');
       if (code === 'KeyT' && !e.repeat && !Object.values(binds).includes('KeyT')) setXray(!xray);
     }
     input.keys[k] = true;
@@ -8999,16 +9493,32 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
     if (e.code) input.codes[normCode(e.code)] = false;
   });
   canvas.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' || e.pointerType === 'pen') { input.mx = e.clientX; input.my = e.clientY; input.movedAt = performance.now(); } });
+  // Mouse buttons come from e.buttons: pointerdown/pointerup fire only for the first button pressed and the last
+  // released, a second button in between arrives as a pointermove. A press counts only over the world (canvas);
+  // anywhere else an event can only release buttons, so a click in a menu or a dialog never casts.
+  const BUTTON_BITS = [1, 4, 2, 8, 16]; // e.buttons bit for button 0 (left), 1 (middle), 2 (right), 3 (back), 4 (forward)
+  function syncButtons(e) {
+    if (e.pointerType === 'touch') return;
+    const press = e.target === canvas;
+    for (let i = 0; i < BUTTON_BITS.length; i++) {
+      const on = !!(e.buttons & BUTTON_BITS[i]);
+      input.mouse[i] = press ? on : !!input.mouse[i] && on;
+    }
+    input.down = !!input.mouse[0]; input.rdown = !!input.mouse[2];
+  }
   canvas.addEventListener('pointerdown', (e) => {
     if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
     audioInit();
     input.mx = e.clientX; input.my = e.clientY;
-    if (e.button === 0) input.down = true;
-    if (e.button === 2) input.rdown = true;
-    input.mouse[e.button] = true;
+    syncButtons(e);
     if (e.button === 1) e.preventDefault(); // no auto-scroll when the middle button is bound
   });
-  addEventListener('pointerup', (e) => { if (e.button === 0) input.down = false; if (e.button === 2) input.rdown = false; input.mouse[e.button] = false; });
+  addEventListener('pointermove', syncButtons);
+  addEventListener('pointerup', syncButtons);
+  // Back / Forward mouse buttons must not navigate away mid-match (or while binding them in Settings)
+  const navButton = (e) => (e.button === 3 || e.button === 4) && (scene === 'play' || !$('modal-settings').hidden);
+  addEventListener('mouseup', (e) => { if (navButton(e)) e.preventDefault(); });
+  addEventListener('mousedown', (e) => { if (navButton(e) || (e.button === 1 && e.target === canvas && scene === 'play')) e.preventDefault(); });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('wheel', (e) => { if (scene !== 'play' || !e.deltaY) return; e.preventDefault(); cycleElement(e.deltaY > 0 ? 1 : -1); }, { passive: false });
 
@@ -9025,12 +9535,13 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
     input.stick.dx = dx; input.stick.dy = dy;
     stick.querySelector('i').style.transform = `translate(${dx * 42}px, ${dy * 42}px)`;
   }
-  document.querySelectorAll('.tbtns button').forEach((b) => {
+  document.querySelectorAll('.tbtns button[data-act]').forEach((b) => {
     const act = b.dataset.act;
     b.addEventListener('pointerdown', (e) => { e.preventDefault(); input.acts[act] = true; b.classList.add('on'); audioInit(); });
     const up = () => { input.acts[act] = false; b.classList.remove('on'); };
     b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('pointerleave', up);
   });
+  $('touchMenu').onclick = () => openModal('settings'); // touch has no Escape key
 
   function screenToWorld(sx, sy) { return { x: (sx * dpr - w / 2) / cam.z + cam.x, y: (sy * dpr - h / 2) / cam.z + cam.y }; }
 
@@ -9163,11 +9674,21 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
   }
 
   let lastInputSent = 0;
+  const flaskThrows = []; // [{el, t}] recent inputs that carried a flask throw (network matches)
+  /** The element of the latest flask input sent (older ones are dropped), or the current pick. */
+  function thrownElement() {
+    const last = flaskThrows.pop();
+    flaskThrows.length = 0;
+    return last && performance.now() - last.t < 5000 && last.el != null ? last.el : selElement;
+  }
   function sendInput(now) {
     if (local || !net.ws || scene !== 'play') return;
     if (now - lastInputSent < 33) return;
     lastInputSent = now;
     const i = buildInput();
+    // the element at the moment the flask input left this browser: its hexRequest comes back a round trip later,
+    // when the player may already have switched to another element
+    if (i.flask) { flaskThrows.push({ el: i.element, t: now }); if (flaskThrows.length > 8) flaskThrows.shift(); }
     // Verified matches: the Hex Flask element never leaves this browser except encrypted, on Sepolia
     // (verified.js encrypts it per throw). The server only learns that a flask was thrown.
     // ...except for a splash at a rival wizard: no secret there, so the element goes along and `fw` tells the
@@ -9245,7 +9766,8 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
     const autoIds = settings.auto ? { primary: 1, heal: 1 } : {};
     $('skills').innerHTML = skills.map(([id, key, name]) => `<div class="skill ${id === 'ult' ? 'ult' : ''} ${autoIds[id] ? 'auto' : ''}" id="sk_${id}"><kbd>${autoIds[id] ? 'AUTO' : key}</kbd>${id === 'ult' ? '<i class="charge"></i>' : ''}${iconImg(art[id]) || GLYPHS[id]}<small>${name}</small><i class="cd"></i><span class="cdt"></span></div>`).join('');
     for (const el of $('skills').querySelectorAll('.glyph')) el.style.color = hh.color;
-    document.querySelectorAll('.tbtns button').forEach((b) => { b.hidden = settings.auto && ['fire', 'heal'].includes(b.dataset.act); });
+    document.querySelectorAll('.tbtns button[data-act]').forEach((b) => { b.hidden = settings.auto && ['fire', 'heal'].includes(b.dataset.act); });
+    document.querySelector('.tbtns').classList.toggle('manual', !settings.auto); // CAST makes the block taller (style.css)
   }
   function buildFlaskBar() {
     const me = view && view.players[slot];
@@ -9255,12 +9777,32 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
       el.onpointerdown = (e) => { e.preventDefault(); selElement = i; input.acts.flask = true; el.classList.add('sel'); audioInit(); };
       el.onpointerup = el.onpointerleave = el.onpointercancel = () => { input.acts.flask = false; };
     });
+    buildTouchFlasks();
   }
+  /** Phones hide the flask bar, so the touch controls carry a row of four flask buttons: press = throw that element.
+   *  Built once (a finger may be on one while the HUD refreshes); later calls only move the highlight. */
+  function buildTouchFlasks() {
+    const row = $('tflasks'); if (!row) return;
+    if (row.children.length !== A.ELEMENTS.length) {
+      row.innerHTML = A.ELEMENTS.map((e, i) => `<button type="button" style="--e:${A.ELEMENT_COLORS[i]}" aria-label="${e} Hex Flask">${iconImg(FLASK_ICONS[i], 'flask-art') || ''}</button>`).join('');
+      [...row.children].forEach((b, i) => {
+        b.addEventListener('pointerdown', (e) => { e.preventDefault(); selElement = i; input.acts.flask = true; b.classList.add('on'); markTouchFlask(); audioInit(); });
+        const up = () => { input.acts.flask = false; b.classList.remove('on'); };
+        b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('pointerleave', up);
+      });
+    }
+    markTouchFlask();
+  }
+  function markTouchFlask() { [...$('tflasks').children].forEach((b, i) => b.classList.toggle('sel', i === selElement)); }
+  /** Per-frame HUD writes go to the DOM only when the value changes (the skill bar can be rebuilt, so the last
+   *  value lives on the element itself). */
+  function setProp(el, name, v) { if (el && el['_' + name] !== v) { el['_' + name] = v; el.style.setProperty(name, v); } }
+  function setElText(el, v) { if (el && el._txt !== v) { el._txt = v; el.textContent = v; } }
   function setCd(id, remain, total, ready) {
     const el = $('sk_' + id); if (!el) return;
     const k = total > 0 ? clamp(remain / total, 0, 1) : 0;
-    el.querySelector('.cd').style.setProperty('--k', k.toFixed(3));
-    el.querySelector('.cdt').textContent = remain > 0.05 && total > 0 ? (remain >= 1 ? Math.ceil(remain) : remain.toFixed(1)) : '';
+    setProp(el.querySelector('.cd'), '--k', k.toFixed(3));
+    setElText(el.querySelector('.cdt'), String(remain > 0.05 && total > 0 ? (remain >= 1 ? Math.ceil(remain) : remain.toFixed(1)) : ''));
     el.classList.toggle('ready', !!ready);
   }
   function fmtTime(s) { s = Math.max(0, Math.ceil(s)); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; }
@@ -9293,9 +9835,10 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
       setCd('primary', me.cd.primary, hh.primary.cd, me.cd.primary <= 0);
       setCd('ability', me.cd.ability, hh.ability.cd, me.cd.ability <= 0);
       setCd('dash', me.cd.dash, 3, me.cd.dash <= 0);
-      $('elements').classList.toggle('cool', me.cd.flask > 0 || me.reagents < A.FLASK_COST);
+      const cool = me.cd.flask > 0 || me.reagents < A.FLASK_COST;
+      $('elements').classList.toggle('cool', cool); $('tflasks').classList.toggle('cool', cool);
       setCd('heal', me.cd.heal, 1, me.reagents >= A.HEAL_COST);
-      const ult = $('sk_ult'); if (ult) { ult.querySelector('.charge').style.setProperty('--c', (me.ult / 100).toFixed(3)); ult.classList.toggle('ready', me.ult >= 100); ult.querySelector('.cdt').textContent = me.ult >= 100 ? '' : Math.floor(me.ult) + '%'; }
+      const ult = $('sk_ult'); if (ult) { setProp(ult.querySelector('.charge'), '--c', (me.ult / 100).toFixed(3)); ult.classList.toggle('ready', me.ult >= 100); setElText(ult.querySelector('.cdt'), me.ult >= 100 ? '' : Math.floor(me.ult) + '%'); }
     }
     // heartbeat under 30% HP
     if (me.alive && !me.extracted && me.hp != null && me.hp < me.maxHp * 0.3) Sound.play('heartbeat', { gap: 870 });
@@ -9314,7 +9857,7 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
       return `<div class="rival ${p.id === slot ? 'me' : ''} ${cls}"><i class="dot" style="background:${A.HEROES[p.hero].color}"></i><span class="n">${escapeHtml(p.name)}${p.id === slot ? ' (you)' : ''}</span><span class="st">${st}</span></div>`;
     }).join('');
     setHTML('rivals', rows);
-    if (!local) setText('netInfo', net.ws ? `PING ${Math.round(net.rtt)} MS` : 'RECONNECTING…');
+    if (!local) setText('netInfo', net.ws && net.ws.readyState === 1 ? `PING ${Math.round(net.rtt)} MS` : 'RECONNECTING…');
     else setText('netInfo', 'OFFLINE PRACTICE');
     // boss
     const boss = s.monsters.find((m) => m.kind === 'boss');
@@ -9400,14 +9943,14 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
     { text: () => 'Walk into a glowing chest to loot essence.', done: () => matchStats.chests >= 1, timeout: 50 },
     { text: () => isTouch ? 'Hex Flask: near an elite, tap a flask colour to throw that element. Watch the hidden result!' : `Hex Flask: near an elite, press ${kbdOf('flask')} to throw (it locks on). ${kbdOf('next')} or the wheel changes the element. Watch the hidden result!`, done: () => matchStats.flasks >= 1, timeout: 60 },
   ];
-  let hintStep = 0, hintShownAt = 0;
+  let hintStep = 0, hintShownAt = 0, hintsTrained = false, hintExtractSeen = false;
   function updateHints(s) {
     const el = $('hint');
     const mine = s.players[slot];
-    if (camp.on || !settings.hints || store.get('trained', false) || (matchMode !== 'practice' && profile.matches >= 3) || s.ended || !mine || !mine.alive || mine.extracted) { el.hidden = true; return; }
-    if (s.phase === 'extract' && !store.get('hintExtract', false)) {
+    if (camp.on || !settings.hints || hintsTrained || (matchMode !== 'practice' && profile.matches >= 3) || s.ended || !mine || !mine.alive || mine.extracted) { el.hidden = true; return; }
+    if (s.phase === 'extract' && !hintExtractSeen) {
       el.hidden = false; setHTML('hint', 'Portals are open! Stand still in one for 3 seconds to escape with your essence.');
-      if (s.players[slot].extracted || s.time > s.cfg.portalsAt + 14) { store.set('hintExtract', true); }
+      if (s.players[slot].extracted || s.time > s.cfg.portalsAt + 14) { hintExtractSeen = true; store.set('hintExtract', true); }
       return;
     }
     const hnt = HINTS[hintStep];
@@ -9543,8 +10086,15 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
     else { title.textContent = 'Lost in the realm'; title.className = 'lose'; }
     $('resEyebrow').textContent = (r.engineMode === 'verified' ? 'VERIFIED MATCH' : matchMode === 'practice' ? 'PRACTICE MATCH' : 'ONLINE MATCH') + ' · REALM COMPLETE';
     const winner = r.arenaWinner != null ? r.slots.find((x) => x.slot === r.arenaWinner) : null;
+    // say only what the contract really did: it compares encrypted scores when two or more wizards escaped
+    const verifiedWinnerLine = (mask) => {
+      let n = 0; for (let b = mask | 0; b; b &= b - 1) n++;
+      return n >= 2 ? 'Final scores are secret. The winner is picked on chain by comparing the escaped wizards\' encrypted scores.'
+        : n === 1 ? 'Only one wizard escaped, so the realm goes to them. Scores stay secret.'
+        : 'Nobody escaped the realm this time.';
+    };
     $('resSub').textContent = r.engineMode === 'verified'
-      ? 'Final scores are secret. The winner was picked on chain from encrypted scores.'
+      ? verifiedWinnerLine(r.extractedMask)
       : winner ? `${winner.slot === me.slot ? 'You' : winner.name} escaped with the most essence${winner.essence != null ? ' (' + winner.essence + ')' : ''}.` : 'Nobody escaped the realm this time.';
     // stat tiles: painted icon, a counting number, a label
     const ico = (k) => { const src = artSrc('icon-' + k); return src ? `<img src="${src}" alt="" draggable="false">` : ''; };
@@ -9658,27 +10208,38 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
     else queueOnline(matchMode === 'solo' ? 'solo' : 'quick');
   };
   $('toMenu').onclick = () => { local = null; leaveNetwork(); if (PV) PV.reset(); setScene('menu'); };
-  $('spectateLeave').onclick = () => {
+  /** Leave the match now: from the spectate bar, or from Settings at any point of a practice or online match. */
+  function leaveMatch() {
+    closeModals();
     if (local) { local = null; clearInterval(localTimer); setScene('menu'); return; }
     // a Verified Match you leave early still gets settled: the chain layer finishes it in the background
-    send({ t: 'leave' }); if (PV) PV.reset(); setScene('menu');
-  };
+    leaveNetwork(); if (PV) PV.reset(); setScene('menu');
+  }
+  $('spectateLeave').onclick = leaveMatch;
+  $('leaveMatch').onclick = leaveMatch;
 
   // ============================================================ RENDER ==
-  let lastFrame = performance.now(), fpsAcc = 0, fpsN = 0, menuT = 0, frozenSnap = null, cine = null;
+  let lastFrame = performance.now(), fpsAcc = 0, fpsN = 0, menuT = 0, frozenSnap = null, cine = null, artWarm = false;
   function frame(now) {
     requestAnimationFrame(frame);
     const dt = Math.min(0.05, (now - lastFrame) / 1000);
     lastFrame = now;
     const t = now / 1000;
     Art.updateFX(dt);
-    if (scene === 'menu' || scene === 'queue') {
-      // ambient flythrough behind the menu
+    // bake every wizard's animation frames while nothing is at stake (menu, queue, camp), so a wizard seen
+    // for the first time mid-fight does not stall the frame
+    if (!artWarm && (scene === 'menu' || scene === 'queue' || camp.on)) artWarm = Art.prewarm(scene === 'menu' ? 6 : 3);
+    if (scene === 'menu') {
+      // #menu paints an opaque backdrop over the whole screen (style.css), so the world behind it is not drawn
+      if (Math.floor(t * 12) !== Math.floor((t - dt) * 12)) heroCanvases.forEach((c, i) => Art.portrait(c, i, t));
+      return;
+    }
+    if (scene === 'queue') {
+      // ambient flythrough behind the queue card
       menuT += dt;
       cam.x = World.CX + Math.cos(menuT * 0.05) * 520; cam.y = World.CY + Math.sin(menuT * 0.07) * 300; cam.z = baseZoom() * dpr * 0.9; clampCamera();
       const bg = local || demoSnap();
       Art.render(ctx, { snap: bg, cam, w, h, t, me: -1, settings: { shake: false } });
-      if (scene === 'menu' && Math.floor(t * 12) !== Math.floor((t - dt) * 12)) heroCanvases.forEach((c, i) => Art.portrait(c, i, t));
       return;
     }
     if (!view) return;
@@ -9849,6 +10410,10 @@ window.ART_MANIFEST = {"pine":{"file":"pine.webp","w":256,"h":308,"src":"data:im
     const feedEl = $('feed'), z = parseFloat(getComputedStyle(feedEl).zoom) || 1;
     const below = !box.hidden && box.getBoundingClientRect().height ? box.getBoundingClientRect().bottom : r.bottom;
     if (r.height && innerWidth > 760) feedEl.style.top = Math.round((below + 8) / z) + 'px';
+    // touch Settings button: left of the wizards panel when it shows, else the corner from style.css
+    const gear = $('touchMenu');
+    gear.style.top = r.height ? Math.round(r.top) + 'px' : '';
+    gear.style.right = r.height ? Math.round(innerWidth - r.left + 10) + 'px' : '';
   }
   addEventListener('resize', () => { if (scene === 'play') placeXray(); });
   function xrayTag(c, x, y, lines, color) {

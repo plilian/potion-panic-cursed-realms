@@ -217,13 +217,17 @@ arrives, with a 90 s timeout.
   NPC rivals leave chests alone for the first 20 s when a person is playing (in tests, bots otherwise
   emptied 8 or 9 of the 12 in the first 10 s), so people get the first pick.
 - Essence is your score: only what you carry out through a portal counts, and the richest wizard who
-  escapes wins. The essence counter pops when it grows, and in your first three matches the first chest
+  escapes wins (on-chain matches count a little differently, see below). The essence counter pops when it grows, and in your first three matches the first chest
   says so in one line ("LOOT = YOUR SCORE").
 - A guide arrow around your wizard always points at the next goal: the nearest chest, then the nearest
   elite once they wake, then the Warden, then a portal. It fades out when you get close.
 - Defeating a wizard transfers everything they carried to the killer.
 - Escaping through a portal banks your essence. The **realm champion** is whoever escaped with the most.
-  In verified matches that comparison happens on encrypted values.
+- In a Verified or Prize Match the score that decides the winner is the one kept on chain, and it counts
+  three things only: sealed chest loot, satchels taken by kills, and the Warden relic (an encrypted 60 to
+  123 for the wizard who kills the Warden). Essence orbs that monsters drop still show in your HUD, but
+  they are not part of the on-chain score. When two or more wizards escape, the contract compares their
+  encrypted scores; nobody's score is revealed.
 
 ## Game feel
 

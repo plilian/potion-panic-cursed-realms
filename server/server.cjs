@@ -11,6 +11,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { pipeline } = require('node:stream');
 const { WebSocketServer } = require('ws');
 const Arena = require('../web/engine.js');
 const Names = require('../web/names.js');
@@ -25,11 +26,44 @@ const MIME = {
 
 function envNum(name, def) { const v = Number(process.env[name]); return Number.isFinite(v) && v > 0 ? v : def; }
 
+/**
+ * Text about to be logged, with secrets removed: the private RPC URL and attestor key from the environment, plus
+ * the credentials, path and query of any other URL (RPC providers put API keys there, and viem errors print
+ * "URL: <rpc url>"). Every log line of the server and the chain layer goes through this.
+ */
+function redact(v) {
+  if (v instanceof Error) v = v.message;
+  if (typeof v !== 'string') return v;
+  let s = v;
+  for (const k of ['SEPOLIA_RPC_URL', 'ATTESTOR_PRIVATE_KEY']) {
+    const secret = process.env[k];
+    if (secret && secret.length >= 8) s = s.split(secret).join(`<${k}>`);
+  }
+  return s.replace(/\b(https?|wss?):\/\/(?:[^\s/?#@"'<>]*@)?([^\s/?#@"'<>]+)([^\s"'<>]*)/gi,
+    (all, proto, host, rest) => (rest && rest !== '/' ? `${proto}://${host}/<redacted>` : `${proto}://${host}${rest}`));
+}
+
+/**
+ * Which peers may set X-Forwarded-For (TRUST_PROXY): "1" = a proxy on this machine (loopback), "any" = any peer
+ * (for platforms where the app port is reachable only through the platform's proxy), or a comma list of address
+ * prefixes such as "172.17.,10.". Unset: the header is ignored (anyone could forge it).
+ */
+function proxyTrust(v) {
+  const loopback = (a) => /^(::1$|127\.|::ffff:127\.)/.test(a);
+  if (v === true || v === '1' || v === 'true') return loopback;
+  if (v === 'any' || v === '*') return () => true;
+  if (typeof v === 'string' && v.trim() && v.trim() !== '0') {
+    const prefixes = v.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
+    return (a) => { const b = a.toLowerCase().replace(/^::ffff:/, ''); return prefixes.some((p) => b.startsWith(p) || a.startsWith(p)); };
+  }
+  return () => false;
+}
+
 function createServer(options = {}) {
   const cfg = Object.assign({
     port: envNum('PORT', 8080),
     host: process.env.HOST || '0.0.0.0',
-    trustProxy: process.env.TRUST_PROXY === '1',
+    trustProxy: process.env.TRUST_PROXY || '', // see proxyTrust()
     root: path.join(__dirname, '..', 'web'),
     maxRooms: envNum('MAX_ROOMS', 200),
     quickTimeoutMs: envNum('QUICK_TIMEOUT_MS', 30000), // the queue is the camp: the match opens when it ends
@@ -37,6 +71,11 @@ function createServer(options = {}) {
     soloTrainingHoldMs: envNum('SOLO_TRAINING_HOLD_MS', 0), // extra wait for unfinished training: none, the match starts on time
     prizeTimeoutMs: envNum('PRIZE_TIMEOUT_MS', 20000),
     privateTimeoutMs: envNum('PRIVATE_TIMEOUT_MS', 600000),
+    privateIdleMs: envNum('PRIVATE_IDLE_MS', 180000), // an invite room nobody is connected to closes after this (a phone host may switch apps to share the code)
+    maxPrivatePerIp: envNum('MAX_PRIVATE_PER_IP', 3), // open invite rooms one address may create
+    pingMs: 30000, // WebSocket ping; a socket that did not answer the previous ping is closed
+    maxSendBuffer: 1 << 20, // a socket with more unsent data than this is closed (the client stopped reading)
+    snapSkipBuffer: 256 * 1024, // above this backlog, snapshots are skipped instead of queued
     botAfterMs: envNum('BOT_AFTER_MS', 10000),
     abandonAfterMs: envNum('ABANDON_AFTER_MS', 60000),
     afkAfterMs: envNum('AFK_AFTER_MS', 25000),
@@ -56,7 +95,8 @@ function createServer(options = {}) {
   const ipCount = new Map();
   let nextRoom = 1;
   const startedAt = Date.now();
-  const log = (...a) => { if (cfg.log) console.log(new Date().toISOString(), ...a); };
+  const log = (...a) => { if (cfg.log) console.log(new Date().toISOString(), ...a.map(redact)); };
+  const trustedProxy = proxyTrust(cfg.trustProxy);
 
   // ------------------------------------------------------------ static --
   const root = path.resolve(cfg.root);
@@ -87,7 +127,7 @@ function createServer(options = {}) {
         // Anything unhandled is a 404; /api/ is never served from disk.
         const notFound = () => { if (!res.headersSent) json(res, 404, { error: 'Not found' }); };
         let r = false;
-        try { r = hooks.onHttpRequest ? hooks.onHttpRequest(req, res, u, { json, securityHeaders }) : false; } catch (e) { log('hook error onHttpRequest', e && e.message); }
+        try { r = hooks.onHttpRequest ? hooks.onHttpRequest(req, res, u, { json, securityHeaders, clientIp }) : false; } catch (e) { log('hook error onHttpRequest', e && e.message); }
         if (r && typeof r.then === 'function') {
           r.then((ok) => { if (ok !== true) notFound(); }, (e) => { log('hook error onHttpRequest', e && e.message); if (!res.headersSent) json(res, 500, { error: 'Server error' }); });
         } else if (r !== true) notFound();
@@ -104,7 +144,8 @@ function createServer(options = {}) {
         const type = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream';
         res.writeHead(200, securityHeaders({ 'content-type': type, 'content-length': st.size, 'cache-control': 'no-cache', 'last-modified': st.mtime.toUTCString() }));
         if (req.method === 'HEAD') return res.end();
-        fs.createReadStream(file).pipe(res);
+        // pipeline closes the file when the client aborts and swallows read errors (the response is just cut)
+        pipeline(fs.createReadStream(file), res, () => {});
       });
     } catch (e) {
       json(res, 400, { error: 'Bad request' });
@@ -138,20 +179,29 @@ function createServer(options = {}) {
     return room;
   }
   function safeHook(name, ...args) {
-    try { return hooks[name] && hooks[name](...args); } catch (e) { log('hook error', name, e && e.message); return undefined; }
+    try {
+      const r = hooks[name] && hooks[name](...args);
+      // a failing async hook is logged here; left unhandled, the rejection would stop the process
+      if (r && typeof r.then === 'function') r.then(null, (e) => log('hook error', name, e && e.message));
+      return r;
+    } catch (e) { log('hook error', name, e && e.message); return undefined; }
   }
-  function roomInfo(room) {
+  /** The room as one member sees it: `you` is that member's own slot. */
+  function roomInfo(room, you) {
     return {
-      t: 'room', room: room.id, mode: room.mode, code: room.code, state: room.state, deadline: room.deadline,
+      t: 'room', room: room.id, mode: room.mode, code: room.code, state: room.state, deadline: room.deadline, you,
       humans: room.members.map((m) => ({ name: m.name, hero: m.hero, slot: m.slot, host: m.token === room.hostToken, wallet: m.wallet ? m.wallet.slice(0, 6) + '…' + m.wallet.slice(-4) : null })),
     };
+  }
+  function broadcastRoom(room) {
+    for (const m of room.members) send(m.token ? sessions.get(m.token) : null, roomInfo(room, m.slot));
   }
   function addMember(room, s) {
     const slot = room.members.length;
     room.members.push({ token: s.token, slot, name: s.name, hero: s.hero, played: s.played || 0, wallet: s.wallet || null, conn: 'connected', disconnectedAt: 0, lastActive: Date.now(), lastInputSig: '' });
     if (!room.hostToken) room.hostToken = s.token;
     s.room = room.id; s.slot = slot; s.state = 'queued';
-    room.broadcast(roomInfo(room));
+    broadcastRoom(room);
     if (room.members.length >= Arena.SLOTS) readyRoom(room);
   }
   function readyRoom(room) {
@@ -160,7 +210,7 @@ function createServer(options = {}) {
       const humans = room.members.filter((m) => m.wallet).length;
       if (humans < 2) { cancelRoom(room, 'Prize matches need at least two wallet-verified wizards.'); return; }
       room.state = 'funding';
-      room.broadcast(roomInfo(room));
+      broadcastRoom(room);
       const r = safeHook('onPrizeRosterFormed', room);
       if (r === true) startRoom(room);
       else if (r === 'pending' || (r && typeof r.then === 'function')) {
@@ -171,7 +221,7 @@ function createServer(options = {}) {
     // free verified realm: the match opens only once the player's join is on chain (the camp keeps running)
     if (room.engineMode === 'verified' && room.mode === 'solo' && hooks.awaitVerifiedJoin) {
       room.state = 'funding';
-      room.broadcast(roomInfo(room));
+      broadcastRoom(room);
       Promise.resolve(safeHook('awaitVerifiedJoin', room)).then(
         (ok) => (ok ? room.begin() : room.cancel('The realm join was not confirmed on Sepolia in time, so the verified match was cancelled. Free realms have no entry fee.')),
         () => room.cancel('Joining the verified realm failed. Free realms have no entry fee.'));
@@ -198,6 +248,7 @@ function createServer(options = {}) {
     safeHook('onMatchStart', room);
   }
   function sendStart(room, m) {
+    m.evSince = undefined; // the client starts its event list over: the next snapshot carries the whole buffer
     send(sessions.get(m.token), { t: 'start', room: room.id, code: room.code, mode: room.mode, engineMode: room.engineMode, slot: m.slot, cfg: room.game.cfg });
   }
   function cancelRoom(room, reason) {
@@ -205,7 +256,11 @@ function createServer(options = {}) {
     room.state = 'cancelled';
     for (const m of room.members) {
       const s = sessions.get(m.token);
-      if (s && s.room === room.id) { s.room = null; s.slot = -1; s.state = 'idle'; send(s, { t: 'cancelled', reason }); }
+      if (s && s.room === room.id) {
+        s.room = null; s.slot = -1; s.state = 'idle';
+        // a member who is away right now hears about it when the page reconnects, instead of silently queueing again
+        if (!send(s, { t: 'cancelled', reason })) s.notice = { t: 'cancelled', reason };
+      }
     }
     rooms.delete(room.id);
   }
@@ -219,7 +274,7 @@ function createServer(options = {}) {
       room.members.forEach((x, i) => { x.slot = i; const ss = sessions.get(x.token); if (ss) ss.slot = i; });
       if (room.hostToken === s.token) room.hostToken = room.members[0] ? room.members[0].token : null;
       if (!room.members.length) rooms.delete(room.id);
-      else room.broadcast(roomInfo(room));
+      else broadcastRoom(room);
       if (room.state === 'funding') room.cancel('A wizard left before funding completed.');
     } else if (room.state === 'active' && m) {
       // Intentional leave during a match = abandonment (defensive bot, flagged).
@@ -240,7 +295,10 @@ function createServer(options = {}) {
         if (room.members.length >= Arena.SLOTS) return { error: 'That realm is full.' };
         return room;
       }
-      return newRoom('private');
+      // invite rooms wait for friends, so one address may only hold a few open at a time
+      const open = [...rooms.values()].filter((r) => r.mode === 'private' && r.state === 'forming' && r.creatorIp === s.ip).length;
+      if (open >= cfg.maxPrivatePerIp) return { error: 'Too many open invite rooms from your network. Start or close one first.' };
+      return newRoom('private', { creatorIp: s.ip });
     }
     if (mode === 'prize') {
       if (!s.wallet) return { error: 'Prize matches require a connected, signed-in Sepolia wallet.' };
@@ -254,51 +312,82 @@ function createServer(options = {}) {
   // ------------------------------------------------------------- sockets --
   function send(s, msg) {
     if (!s || !s.ws || s.ws.readyState !== 1) return false;
+    // a client that stopped reading would make the server queue its messages without limit
+    if (s.ws.bufferedAmount > cfg.maxSendBuffer) { s.ws.terminate(); return false; }
     try { s.ws.send(typeof msg === 'string' ? msg : JSON.stringify(msg)); return true; } catch (e) { return false; }
   }
-  // behind a reverse proxy on the same machine (TRUST_PROXY=1), every player arrives from 127.0.0.1: the per-address
-  // limits then use the address the proxy forwards. Without TRUST_PROXY the header is ignored (it could be forged).
+  // behind a reverse proxy (TRUST_PROXY, see proxyTrust), every player arrives from the proxy's address: the
+  // per-address limits then use the address the proxy forwards. Otherwise the header is ignored (it could be forged).
   function clientIp(req) {
-    const a = req.socket.remoteAddress || 'x';
-    if (cfg.trustProxy && /^(::1$|127\.|::ffff:127\.)/.test(a)) {
-      const f = String(req.headers['x-forwarded-for'] || '').split(',').pop().trim();
+    const a = (req.socket && req.socket.remoteAddress) || 'x';
+    if (trustedProxy(a)) {
+      const f = String(req.headers['x-forwarded-for'] || '').split(',').pop().trim().slice(0, 64);
       if (f) return f;
     }
     return a;
   }
   const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
   server.on('upgrade', (req, socket, head) => {
-    const u = new URL(req.url, 'http://localhost');
-    if (u.pathname !== '/ws') { socket.destroy(); return; }
-    const ip = clientIp(req);
-    if ((ipCount.get(ip) || 0) >= cfg.maxConnPerIp) {
-      socket.write('HTTP/1.1 429 Too Many Requests\r\n\r\n'); socket.destroy(); return;
+    // an exception in this listener would stop the process, and a reset socket here has no other error listener
+    socket.on('error', () => {});
+    try {
+      let pathname;
+      try { pathname = new URL(req.url, 'http://localhost').pathname; } catch (e) { socket.destroy(); return; }
+      if (pathname !== '/ws') { socket.destroy(); return; }
+      const ip = clientIp(req);
+      if ((ipCount.get(ip) || 0) >= cfg.maxConnPerIp) {
+        socket.write('HTTP/1.1 429 Too Many Requests\r\n\r\n'); socket.destroy(); return;
+      }
+      wss.handleUpgrade(req, socket, head, (ws) => onConnection(ws, ip));
+    } catch (e) {
+      log('upgrade error', e && e.message);
+      socket.destroy();
     }
-    wss.handleUpgrade(req, socket, head, (ws) => onConnection(ws, ip));
   });
+  // heartbeat: a socket that did not answer the previous ping (dead link, sleeping laptop) is closed
+  const heartbeat = setInterval(() => {
+    for (const ws of wss.clients) {
+      if (ws.isAlive === false) { ws.terminate(); continue; }
+      ws.isAlive = false;
+      try { ws.ping(); } catch (e) { /* already closing */ }
+    }
+  }, cfg.pingMs);
+  heartbeat.unref && heartbeat.unref();
 
   function onConnection(ws, ip) {
     ipCount.set(ip, (ipCount.get(ip) || 0) + 1);
     let s = null;
     let bucket = cfg.maxMsgPerSec, lastRefill = Date.now(), strikes = 0;
+    ws.isAlive = true;
+    ws.on('pong', () => { ws.isAlive = true; });
     const helloTimer = setTimeout(() => { if (!s) ws.close(4001, 'hello required'); }, 5000);
     ws.on('message', (data, isBinary) => {
       const now = Date.now();
+      ws.isAlive = true;
       bucket = Math.min(cfg.maxMsgPerSec, bucket + ((now - lastRefill) / 1000) * cfg.maxMsgPerSec);
       lastRefill = now;
+      // strikes only count a sustained flood: once the bucket is half full again (a burst after a network stall
+      // has passed), they are forgiven
+      if (bucket >= cfg.maxMsgPerSec / 2) strikes = 0;
       if (bucket < 1) { if (++strikes > cfg.maxMsgPerSec * 3) ws.close(4008, 'rate limit'); return; }
       bucket -= 1;
       if (isBinary) return;
       let msg;
       try { msg = JSON.parse(data.toString()); } catch (e) { return; }
       if (!msg || typeof msg !== 'object' || typeof msg.t !== 'string') return;
-      if (!s) {
-        if (msg.t !== 'hello') return;
-        clearTimeout(helloTimer);
-        s = attach(ws, ip, msg);
-        return;
+      try {
+        if (!s) {
+          if (msg.t !== 'hello') return;
+          clearTimeout(helloTimer);
+          s = attach(ws, ip, msg);
+          return;
+        }
+        handle(s, msg);
+      } catch (e) {
+        log('message error', msg.t.slice(0, 24), e && e.message);
+        // a hello that failed half way leaves no session on this socket: close it so the page reconnects
+        if (!s) { try { ws.close(1011, 'server error'); } catch (err) { /* already closed */ } }
       }
-      handle(s, msg);
     });
     ws.on('close', () => {
       clearTimeout(helloTimer);
@@ -330,16 +419,20 @@ function createServer(options = {}) {
       s.ws = ws; s.ip = ip;
       const room = rooms.get(s.room);
       send(s, { t: 'welcome', token: s.token, resumed: true, wallet: s.wallet });
+      if (s.notice) { send(s, s.notice); s.notice = null; } // e.g. the invite room closed while this page was away
       if (room && room.state === 'active') {
         const m = room.members.find((x) => x.token === s.token);
         if (m) {
           m.conn = 'reconnected'; m.reconnectedAt = Date.now(); m.lastActive = Date.now();
           Arena.setControl(room.game, m.slot, 'human', 'reconnected');
           sendStart(room, m);
-          send(s, { t: 'snap', s: Arena.view(room.game, m.slot) });
+          // the client starts its event list over after 'start', so it gets the whole event buffer once
+          const v = Arena.view(room.game, m.slot, -1);
+          m.evSince = send(s, { t: 'snap', s: v }) ? v.evTo : undefined;
         }
       } else if (room && (room.state === 'forming' || room.state === 'funding')) {
-        send(s, roomInfo(room));
+        const m = room.members.find((x) => x.token === s.token);
+        send(s, roomInfo(room, m ? m.slot : s.slot));
       } else if (room && room.state === 'ended' && room.report) {
         send(s, { t: 'end', report: publicReport(room, s.slot) });
       }
@@ -432,11 +525,20 @@ function createServer(options = {}) {
   const loop = setInterval(() => {
     const now = Date.now();
     for (const room of rooms.values()) {
+      if (room.state === 'forming' && room.mode === 'private') {
+        // members keep their seat across a page reload, but a room nobody is connected to closes after privateIdleMs
+        const live = room.members.some((m) => { const s = m.token ? sessions.get(m.token) : null; return !!(s && s.ws); });
+        if (live) room.idleSince = 0;
+        else if (!room.idleSince) room.idleSince = now;
+        if (!room.members.length) rooms.delete(room.id);
+        else if (now >= room.deadline) cancelRoom(room, 'Invite expired.');
+        else if (room.idleSince && now - room.idleSince >= cfg.privateIdleMs) cancelRoom(room, 'The invite room closed because nobody was connected.');
+        continue;
+      }
       if (room.state === 'forming') {
         // a solo realm also waits for its player to finish or skip the camp training (at most 150 s more)
         const trainingHold = room.mode === 'solo' && !room.meta.campDone && now < room.deadline + cfg.soloTrainingHoldMs;
-        if (room.mode !== 'private' && now >= room.deadline && room.members.length && !trainingHold) readyRoom(room);
-        else if (room.mode === 'private' && now >= room.deadline) cancelRoom(room, 'Invite expired.');
+        if (now >= room.deadline && room.members.length && !trainingHold) readyRoom(room);
         else if (!room.members.length) rooms.delete(room.id);
         continue;
       }
@@ -471,7 +573,13 @@ function createServer(options = {}) {
         if (room.tick % cfg.snapEvery === 0 || g.ended) {
           for (const m of room.members) {
             const s = m.token ? sessions.get(m.token) : null;
-            if (s && s.ws && s.room === room.id) send(s, { t: 'snap', s: Arena.view(g, m.slot) });
+            // a slow link skips snapshots (the next one replaces them) instead of piling them up
+            // each snapshot carries only the events this seat has not been sent yet (m.evSince); a skipped
+            // or failed one leaves the cursor, so the next snapshot carries those events too
+            if (s && s.ws && s.room === room.id && s.ws.bufferedAmount <= cfg.snapSkipBuffer) {
+              const v = Arena.view(g, m.slot, m.evSince == null ? -1 : m.evSince);
+              if (send(s, { t: 'snap', s: v })) m.evSince = v.evTo;
+            }
           }
         }
         if (g.ended) {
@@ -505,13 +613,14 @@ function createServer(options = {}) {
   loop.unref && loop.unref();
 
   return {
-    server, rooms, sessions, cfg, hooks,
+    server, rooms, sessions, cfg, hooks, clientIp, redact,
     setHooks(h) { Object.assign(hooks, h); },
     listen(port = cfg.port, host = cfg.host) {
       return new Promise((resolve) => server.listen(port, host, () => { log(`Potion Panic server on http://localhost:${server.address().port}`); resolve(server.address().port); }));
     },
     close() {
       clearInterval(loop);
+      clearInterval(heartbeat);
       for (const c of wss.clients) c.terminate();
       return new Promise((r) => server.close(() => r()));
     },
@@ -528,12 +637,12 @@ function main() {
   } catch (e) {
     // Only "chain-hooks.cjs is absent" is silent; a missing dependency inside it is reported.
     const absent = e.code === 'MODULE_NOT_FOUND' && /chain-hooks\.cjs/.test(String(e.message).split('\n')[0]);
-    if (!absent) console.error('chain hooks failed to load:', e.message);
+    if (!absent) console.error('chain hooks failed to load:', redact(e.message));
   }
   app.listen();
   return app;
 }
 
-module.exports = { createServer, main };
+module.exports = { createServer, main, redact };
 
 if (require.main === module) main();

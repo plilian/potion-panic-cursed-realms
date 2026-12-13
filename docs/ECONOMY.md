@@ -14,7 +14,13 @@ per deployment, but each realm takes a snapshot of them, so a running match or s
   `confirmedDeposits = prizeAllocated + seasonAllocated + refundAllocated + outstanding escrow`.
 - Refunds happen when funding fails or times out, when the server never finalizes, when the decryption is
   never published, or when no funded human extracted (then nothing goes to the seasons). Losing or
-  abandoning a match never refunds.
+  abandoning a match never refunds, as long as the result is settled in time: `finalize` within 30 minutes
+  of the scheduled end, and `publishResults` within 2 hours of `finalize`. After that anyone can call
+  `cancelStale`, which turns the match into refunds, while `finalize` and `publishResults` also stay
+  valid, so whichever lands first wins. Players' browsers settle right after the match, so this only
+  happens when nobody settles it in time. A funded match where two or more slots extracted always waits
+  for the arena winner's decryption (status Finalizing), even when its prize winner is already known at
+  `finalize`.
 - Gas never comes out of the pool. Players pay their own gas; the server pays nothing and never sends
   transactions.
 
@@ -23,23 +29,26 @@ Why this amount:
 - **Token availability.** The official Sepolia registry lists `cUSDTMock`
   `0x4E7B06D78965594eB5EF5414c357ca21E1554491`, which wraps a mock USDT with a public `mint` (up to
   1,000,000 tokens per call). Test tokens are free, so the amount does not create scarcity.
-- **The friction is in the steps, not the size.** One-time setup is mint, approve, wrap and `setOperator`
-  (4 wallet confirmations, done once from the in-game wallet panel). After that it is one confirmation per
-  match. A smaller entry such as 0.1 removes no friction and makes amounts harder to read; a larger one
-  gains nothing on testnet.
+- **The friction is in the steps, not the size.** One-time setup is mint, approve and wrap (3 wallet
+  confirmations from the in-game wallet panel). Approving the realm contract to pull the entry
+  (`setOperator`) is one more confirmation; that approval lasts 7 days and is asked again at the next
+  Prize Match join after it runs out. Otherwise it is one confirmation per match. A smaller entry such
+  as 0.1 removes no friction and makes amounts harder to read; a larger one gains nothing on testnet.
 - **Readability.** With an entry of 1.0 the in-game text stays simple: "2 players, winner gets 1.60,
   seasons get 0.40".
 - **Rounding.** With 6 decimals and basis-point splits, the smallest allocation of a 2-player match is
   0.10 (the monthly 5 % of a 2.0 pool), far above 1 base unit. Remainders always go to the monthly pool, so nothing is lost.
-- **Gas is the real cost.** In our live Sepolia round a funded match used about 11.6 M gas per player
-  ([COSTS.md §3](COSTS.md)). That is about 0.012 ETH at 1 gwei, and negligible at the Sepolia gas prices
-  we saw. It is paid in SepoliaETH and has nothing to do with the token entry. (The simulation below used
-  an earlier gas estimate from the FHEVM mock; its token allocation results do not depend on gas.)
+- **Gas is the real cost.** In our scripted Sepolia round a funded match used about 10.4 M gas per
+  player, plus about 1.2 M once per wallet for the token setup (mint, approve, wrap, `setOperator`)
+  ([COSTS.md §3](COSTS.md)). The match share is about 0.010 ETH at 1 gwei, and negligible at the Sepolia
+  gas prices we saw. It is paid in SepoliaETH and has nothing to do with the token entry. (The simulation
+  below uses the FHEVM mock gas from [COSTS.md §1](COSTS.md), which is 2 to 5 times lower than Sepolia;
+  its token allocation results do not depend on gas.)
 - Set by `PRIZE_ENTRY_UNITS` (server roster) and capped by `maxEntry` (contract, default 5.0).
 
 ## Allocation: 80 % winner, 15 % weekly, 5 % monthly
 We simulated this with [`tools/economy-sim.mjs`](../tools/economy-sim.mjs) (28 days, the same rules as the
-contract). Full output: [economy-sim-output.md](economy-sim-output.md). Key rows:
+contract, at most 4 humans per match). Full output: [economy-sim-output.md](economy-sim-output.md). Key rows:
 
 | scenario | allocation | avg prize (× entry) | avg weekly pool (× entry) | month pool (× entry) |
 |---|---|---|---|---|
@@ -47,8 +56,8 @@ contract). Full output: [economy-sim-output.md](economy-sim-output.md). Key rows
 | 2 active players | **80/15/5** | **1.60** | **8.1** | **10.8** |
 | 2 active players | 70/20/10 | 1.40 | 10.8 | 21.6 |
 | low activity (20 players) | 80/15/5 | 1.87 | 12.4 | 16.5 |
-| medium activity (60 players) | 80/15/5 | 2.84 | 102.5 | 136.7 |
-| high activity (200 players) | 80/15/5 | 3.41 | 597.4 | 796.5 |
+| medium activity (60 players) | 80/15/5 | 2.59 | 91.1 | 121.5 |
+| high activity (200 players) | 80/15/5 | 3.00 | 515.5 | 687.3 |
 
 Why 80/15/5:
 - Even the smallest funded match (2 players) pays the winner 1.6 times the entry, a net +0.6. At 70 % the
@@ -68,26 +77,35 @@ Why 80/15/5:
   (default 3) to be ranked. The top 3 are paid 50 / 30 / 20 (65 / 35 with two eligible players, 100 with
   one). With the tens of players we expect, a top 3 keeps individual rewards large (at least 2 times the
   entry at low activity) while still paying more than one player.
-- Grinder test (average skill, 4 times the match volume, medium activity): 166 matches, 156 in deposits,
-  118 in prizes and 0 season rewards. Volume alone does not win seasons; the cap and per-match
-  normalization do their job.
+- Grinder test (average skill, 4 times the match volume, medium activity): 154 matches, 146 in deposits,
+  109.6 in prizes and 0 season rewards. In this simulation volume alone did not win a season; the cap and
+  the per-match normalization did their job. Being ranked needs only the minimum number of matches, not a
+  minimum of points, so at low activity (three or fewer eligible players) a player with zero points still
+  places and gets paid.
 - Ties go to the player who first recorded a match in that season. The rule is in the code before the
   season starts.
 - Season boundaries: a match counts for the season that contains its activation time. If that season has
   already started ranking (because the match settled very late), it counts for the next season of the track.
 - Anyone can run the ranking, in bounded batches (about 1 M HCU per participant, so 10 to 15 per transaction).
-- An empty season rolls its whole pool over. Unclaimed rewards roll over after 2 seasons (`sweepUnclaimed`).
+  Ranking and publishing the winners are not automatic: someone has to send them (the game has buttons
+  for it), and there is no fallback that does it by itself.
+- An empty season (nobody with the minimum matches) rolls its whole pool over.
+- Winners can claim until two season lengths after the season ends. The window counts from the season's
+  end, not from when the winners were published. If nobody ranks and publishes in time, the claim window
+  can run out, and the unclaimed rewards then roll into a later season of the same track
+  (`sweepUnclaimed`). Until someone ranks and publishes, the pool stays in that season.
 
 ## Scenario notes
 - **1 active player**: funded matches are impossible (they need 2 humans), so only free play. No money moves.
 - **NPCs often win**: an NPC can win the arena, but the prize still goes to the best funded human who extracted.
-- **Many failed extractions** (25 % base extraction rate): 329 of 815 matches refunded, and conservation holds.
+- **Many failed extractions** (25 % base extraction rate): 325 of 807 matches refunded, and conservation holds.
 - **Cancellations** (3 % funding failures in the model): deposits are refunded; only gas is lost.
-- **Uneven skill**: over a month the low-skill third loses 59 to 83 % of its deposits and the high-skill
-  third gains 58 to 101 %. It is a skill game, and the amounts are testnet tokens.
+- **Uneven skill**: over a month the low-skill third loses 59 to 79 % of its deposits and the high-skill
+  third gains 50 to 92 % (scenarios with 5 or more players). It is a skill game, and the amounts are
+  testnet tokens.
 
 ## Costs
 Gas and HCU per transaction are in [COSTS.md](COSTS.md): §1 has the FHEVM mock figures with HCU, §3 has
-the live Sepolia round. From that round: a funded `joinRealm` used 2.2 to 2.8 M gas, `openChest` 0.73 to
-0.83 M, `castHex` 1.6 M on an elite and 2.3 M on the Warden, `finalize` 3.65 M, `publishResults` 4.60 M and
-`claimPrize` 1.16 M. On the mock, every transaction stays far below the 20 M HCU per-transaction limit.
+the scripted Sepolia round. From that round: a funded `joinRealm` used 2.2 to 2.8 M gas, `openChest` 0.73
+to 0.83 M, `castHex` 1.6 M on an elite and 2.3 M on the Warden, `finalize` 3.65 M, `publishResults` 2.52 M
+and `claimPrize` 1.07 M. On the mock, every transaction stays far below the 20 M HCU per-transaction limit.

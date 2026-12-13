@@ -8,10 +8,24 @@ services:
     buildCommand: npm ci
     startCommand: npm start
     healthCheckPath: /
+    # Profiles and signed match reports survive restarts and deploys on this disk. Disks need a paid plan
+    # (starter or above), and a service with a disk restarts with a short pause on each deploy.
+    disk:
+      name: potion-panic-data
+      mountPath: /var/data
+      sizeGB: 1
     envVars:
       - key: NODE_VERSION
         value: "22"
+      - key: TRUST_PROXY            # the app port is reachable only through Render's proxy, which sets X-Forwarded-For
+        value: any
+      - key: PROFILES_FILE          # on the disk above
+        value: /var/data/profiles.json
+      - key: REPORTS_FILE
+        value: /var/data/reports.json
       - key: ATTESTOR_PRIVATE_KEY   # testnet attestor key from contracts/.env (set it in the dashboard)
         sync: false
       - key: SEPOLIA_RPC_URL        # optional: a private Sepolia RPC; defaults to publicnode
+        sync: false
+      - key: PUBLIC_HOST            # optional: the site's host name (e.g. potion-panic.onrender.com); wallet sign-in then names and accepts only it
         sync: false

@@ -42,7 +42,7 @@ flowchart LR
 |---|---|---|
 | Browser | rendering, audio, input, local prediction, practice-mode simulation, encryption of the player's own inputs, private decryption of the player's own secrets | untrusted |
 | Game server | matchmaking, rooms, 30 Hz authoritative simulation, input validation, NPC AI, disconnect/AFK/bot takeover, attestations of roster, proximity and the final log, applying verified hex outcomes | trusted for physics and attestations only |
-| PotionPanicRealms | encrypted monster traits, encrypted randomness, encrypted hex flasks, sealed loot, encrypted scoring, encrypted winner selection, escrow, refunds, claims | trustless (Zama FHE + KMS) |
+| PotionPanicRealms | encrypted monster traits, encrypted randomness, encrypted hex flasks, sealed loot, encrypted scoring, encrypted winner selection, escrow, refunds, claims | enforced by the contract with Zama FHE + KMS; it accepts the roster and the final report as signed by the attestor |
 | PotionPanicSeasons | season pools, encrypted season points, encrypted top-3, rollovers, claims | trustless |
 
 ## A verified Hex Flask, step by step
@@ -51,13 +51,13 @@ flowchart LR
    Match the element is never part of what goes to the server).
 2. The server checks range, cooldown, herbs (2) and the flask limit, spawns a sealed flask (visible to all,
    element hidden; only the thrower sees their own potion's colour) and sends only that player an action attestation
-   `(realm, HEX, slot, target, actionId, deadline)`. Targets are always monsters: the Warden (entity 5) or
-   an elite (6, 7).
+   `(realm, HEX, slot, target, actionId, deadline)`. Targets are always monsters: the Warden (entity 4) or
+   an elite (5, 6).
 3. The browser encrypts the element (0 Ember, 1 Frost, 2 Venom, 3 Arcane) with the Zama SDK. The input
    proof binds it to the contract and the session key, and the session key submits `castHex`. No wallet
    pop-up.
 4. The flask "brews" on the elite (seal animation) while Sepolia confirms and the relayer decrypts. In the
-   live run this took 22 to 46 s from encryption to the published tier ([COSTS.md §3](COSTS.md)).
+   scripted Sepolia run this took 23 to 39 s from encryption to the published tier ([COSTS.md §3](COSTS.md)).
 5. The browser reports the tx hash. The server fetches the receipt itself, checks that the `HexCast`
    event matches the attestation, publicly decrypts the result handle through the relayer and calls
    `Arena.applyHexResult`. Everyone sees the damage, critical or ward-shatter effect. The result is the
@@ -108,19 +108,27 @@ MATCHMAKING ─ roster signed ─▶ FUNDING ─ all deposits KMS-verified ─�
 Free verified realms start ACTIVE immediately and skip escrow.
 
 ## Real-time vs verified: what is actually proven
-- **Proven on chain**: every encrypted trait and random draw, every hex outcome, chest loot, carried
-  essence transfers, scores, winner selection, deposits, payouts, season ranking.
-- **Attested by the server (trusted)**: who was where (chest and hex range), kills, extraction, roster.
-- **Not on chain**: movement, projectiles, collisions, HP, NPC decisions, ordinary damage.
+- **Computed on chain under FHE**: the monsters' hidden traits and every random draw, the result of each
+  Hex Flask a player throws, chest loot, the satchel that moves to the killer on a kill, the Warden relic,
+  the final scores, winner selection, deposits, payouts, season ranking.
+- **Attested by the server (trusted)**: the roster, who was where (chest and hex range), and the final
+  report: kills, who killed the Warden, NPC chests and who extracted. `finalize` applies that report as
+  signed; the contract cannot check it against the match.
+- **Not on chain**: movement, projectiles, collisions, HP, NPC decisions, ordinary damage, and the essence
+  orbs monsters drop (they show in the HUD but are not part of the on-chain score). NPC Hex Flasks in a
+  Verified Match are never sent to the contract: they always count as a plain hit.
 
-So the real-time match as a whole is not trustless. The confidential and financial core is.
+So the real-time match as a whole is not trustless. The secrets, the randomness and the money rules (the
+split, refunds, no fee) are enforced by the contract, but who receives a funded pool depends on the
+server's signed report ([SECURITY.md](SECURITY.md)).
 
 ## Repository map
 | Path | Content |
 |---|---|
 | `contracts/` | Hardhat + FHEVM project: `PotionPanicRealms.sol`, `PotionPanicSeasons.sol`, tests, deploy script |
-| `chain/` | Browser adapter (`adapter.js` → `web/chain/`), Sepolia end-to-end script `e2e-sepolia.mjs` |
+| `chain/` | Browser adapter (`adapter.js` → `web/chain/`), Sepolia end-to-end script `e2e-sepolia.mjs`, `refund-realm.mjs` (refunds for a stuck funded realm), `cancel-stale.mjs` (closes a realm that was never finalized) |
 | `server/` | Authoritative multiplayer server, matchmaker, `chain-bridge.mjs` (auth + attestations + verification), `profiles.cjs` (wallet profiles) |
 | `web/` | Game client: `world.js`, `engine.js` (shared with server), `art.js`, `audio.js`, `app.js` |
-| `tools/` | `economy-sim.mjs`, `export-abi.mjs` |
-| `docs/` | design, security, economy, costs, deployment, submission material |
+| `tools/` | `economy-sim.mjs`, `export-abi.mjs`, `build-offline.cjs` (builds the offline `play.html`), `start-verified.cjs` (starts the server locally with verified mode, key read from `contracts/.env`) |
+| `deploy/` | one-script setup for your own Linux server (`install.sh`, `update.sh`) |
+| `docs/` | design, security, economy, costs, deployment, live Sepolia evidence (`sepolia-e2e.json`, `sepolia-refund.json`) |

@@ -156,3 +156,141 @@ test('finished rooms are cleaned up and health reports live state', async () => 
     assert.ok([403, 404].includes(trav.status));
   } finally { c.close(); await app.close(); }
 });
+
+test('a malformed upgrade URL is refused without stopping the server', async () => {
+  const net = require('node:net');
+  assert.throws(() => new URL('//x:abc', 'http://localhost'), 'this URL must be one that makes new URL() throw');
+  const { app, http } = await boot();
+  try {
+    const port = app.server.address().port;
+    const closed = await new Promise((resolve) => {
+      const sock = net.connect(port, '127.0.0.1', () => {
+        sock.write('GET //x:abc HTTP/1.1\r\nHost: a\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n' +
+          'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n');
+      });
+      sock.on('error', () => {});
+      sock.on('close', () => resolve(true));
+      setTimeout(() => { sock.destroy(); resolve(false); }, 2000);
+    });
+    assert.equal(closed, true, 'socket closed by the server');
+    assert.equal((await (await fetch(http + '/health')).json()).ok, true, 'server still up');
+  } finally { await app.close(); }
+});
+
+test('room messages tell each member their own seat', async () => {
+  const { app, url } = await boot();
+  const host = new Client(url), friend = new Client(url);
+  try {
+    await host.hello(); host.send({ t: 'queue', mode: 'private', hero: 0, name: 'Host' });
+    const r1 = await host.wait((m) => m.t === 'room');
+    assert.equal(r1.you, 0);
+    await friend.hello(); friend.send({ t: 'queue', mode: 'private', hero: 1, name: 'Friend', code: r1.code });
+    const f = await friend.wait((m) => m.t === 'room' && m.humans.length === 2);
+    const h = await host.wait((m) => m.t === 'room' && m.humans.length === 2);
+    assert.equal(f.you, 1);
+    assert.equal(h.you, 0);
+    assert.equal(f.humans.length, 2, 'other fields unchanged');
+  } finally { [host, friend].forEach((c) => c.close()); await app.close(); }
+});
+
+test('an invite room nobody is connected to closes, and one address may hold only a few', async () => {
+  const { app, url } = await boot({ privateIdleMs: 250, maxPrivatePerIp: 2 });
+  const a = new Client(url), b = new Client(url), c = new Client(url);
+  try {
+    await a.hello(); a.send({ t: 'queue', mode: 'private', hero: 0, name: 'Ana' });
+    const ra = await a.wait((m) => m.t === 'room');
+    await b.hello(); b.send({ t: 'queue', mode: 'private', hero: 0, name: 'Ben' });
+    const rb = await b.wait((m) => m.t === 'room');
+    await c.hello(); c.send({ t: 'queue', mode: 'private', hero: 0, name: 'Cid' });
+    assert.match((await c.wait((m) => m.t === 'error')).error, /Too many open invite rooms/);
+    a.close(); await a.closed;
+    await sleep(150);
+    assert.ok(app.rooms.has(ra.room), 'a short disconnect keeps the room');
+    await sleep(400);
+    assert.ok(!app.rooms.has(ra.room), 'room closed once nobody was connected for privateIdleMs');
+    assert.ok(app.rooms.has(rb.room), 'a room with a connected member stays');
+    c.send({ t: 'queue', mode: 'private', hero: 0, name: 'Cid' });
+    assert.ok((await c.wait((m) => m.t === 'room')).code);
+  } finally { [a, b, c].forEach((x) => x.close()); await app.close(); }
+});
+
+test('the heartbeat drops a socket that never answers pings and keeps one that does', async () => {
+  const { app, url } = await boot({ pingMs: 100 });
+  const silent = new WebSocket(url, { autoPong: false });
+  const silentClosed = new Promise((r) => silent.on('close', () => r(true)));
+  const ok = new Client(url);
+  try {
+    await new Promise((r, j) => { silent.on('open', r); silent.on('error', j); });
+    silent.send(JSON.stringify({ t: 'hello' }));
+    await ok.hello();
+    assert.equal(await Promise.race([silentClosed, sleep(1500).then(() => false)]), true, 'silent socket closed');
+    ok.send({ t: 'ping', c: 1 });
+    await ok.wait((m) => m.t === 'pong', 1000, 'pong');
+  } finally { ok.close(); silent.terminate(); await app.close(); }
+});
+
+test('rate-limit strikes are forgiven once the bucket refills, so separate bursts do not close the socket', async () => {
+  const { app, url } = await boot({ maxMsgPerSec: 20 });
+  const c = new Client(url);
+  try {
+    await c.hello();
+    for (let burst = 0; burst < 3; burst++) {
+      for (let i = 0; i < 60; i++) c.send({ t: 'input', i: {} });
+      await sleep(1100);
+    }
+    c.send({ t: 'ping', c: 7 });
+    await c.wait((m) => m.t === 'pong' && m.c === 7, 1000, 'pong after bursts');
+    assert.equal(c.ws.readyState, WebSocket.OPEN);
+  } finally { c.close(); await app.close(); }
+});
+
+test('TRUST_PROXY: "1" trusts loopback only, "any" every peer, a list trusts those prefixes', async () => {
+  const req = (remoteAddress) => ({ socket: { remoteAddress }, headers: { 'x-forwarded-for': '9.9.9.9, 1.2.3.4' } });
+  const ipWith = async (trustProxy, addr) => { const app = createServer({ log: false, trustProxy }); try { return app.clientIp(req(addr)); } finally { await app.close(); } };
+  assert.equal(await ipWith('', '127.0.0.1'), '127.0.0.1');
+  assert.equal(await ipWith('1', '127.0.0.1'), '1.2.3.4');
+  assert.equal(await ipWith('1', '::ffff:127.0.0.1'), '1.2.3.4');
+  assert.equal(await ipWith('1', '10.0.0.5'), '10.0.0.5');
+  assert.equal(await ipWith('any', '10.0.0.5'), '1.2.3.4');
+  assert.equal(await ipWith('172.17.,10.', '::ffff:10.0.0.5'), '1.2.3.4');
+  assert.equal(await ipWith('172.17.,10.', '172.17.0.1'), '1.2.3.4');
+  assert.equal(await ipWith('172.17.,10.', '192.168.1.1'), '192.168.1.1');
+});
+
+test('logged errors never carry the RPC key or the attestor key', () => {
+  const { redact } = require('../server/server.cjs');
+  const saved = { rpc: process.env.SEPOLIA_RPC_URL, key: process.env.ATTESTOR_PRIVATE_KEY };
+  process.env.SEPOLIA_RPC_URL = 'https://rpc.example.org/secret-rpc-key-123';
+  process.env.ATTESTOR_PRIVATE_KEY = '0x' + 'ab'.repeat(32);
+  try {
+    const out = redact(`HTTP request failed.\nURL: ${process.env.SEPOLIA_RPC_URL}\nkey ${process.env.ATTESTOR_PRIVATE_KEY}\nalso https://eth-sepolia.g.alchemy.com/v2/AlchemyKey999?x=1 and https://user:pw@host.example/p`);
+    assert.ok(!/secret-rpc-key-123|AlchemyKey999|abababab|user:pw|\/p\b/.test(out), out);
+    assert.match(out, /eth-sepolia\.g\.alchemy\.com/);
+    assert.equal(redact('server on http://localhost:8080'), 'server on http://localhost:8080');
+    assert.equal(redact(42), 42);
+  } finally {
+    if (saved.rpc === undefined) delete process.env.SEPOLIA_RPC_URL; else process.env.SEPOLIA_RPC_URL = saved.rpc;
+    if (saved.key === undefined) delete process.env.ATTESTOR_PRIVATE_KEY; else process.env.ATTESTOR_PRIVATE_KEY = saved.key;
+  }
+});
+
+test('name keys: Latin keys unchanged, different non-Latin names stay distinct', () => {
+  const Names = require('../web/names.js');
+  assert.equal(Names.nameKey('Night Owl'), 'nightowl');
+  assert.equal(Names.nameKey('Sh4dow_M4ge'), 'shadowmage');
+  assert.equal(Names.nameKey('Élodie'), 'elodie');
+  const others = ['李小龙', '王小明', 'محمد', 'علی', 'さくら', 'Νίκος', 'Иван', 'Борис'];
+  const keys = others.map((n) => Names.nameKey(n));
+  assert.ok(keys.every(Boolean), 'no empty keys');
+  assert.equal(new Set(keys).size, others.length, 'all distinct');
+  assert.equal(Names.nameKey('Иван'), Names.nameKey('ИВАН'), 'case still ignored');
+  const os = require('node:os'), path = require('node:path'), fs = require('node:fs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pp-names-'));
+  try {
+    const store = require('../server/profiles.cjs').createProfileStore(path.join(dir, 'p.json'));
+    const A = '0x' + '1'.repeat(40), B = '0x' + '2'.repeat(40);
+    assert.equal(store.setName(A, '李小龙').ok, true);
+    assert.equal(store.setName(B, '王小明').ok, true, 'a different non-Latin name is free');
+    assert.equal(store.setName(B, '李小龙').ok, false, 'the same one is taken');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

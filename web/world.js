@@ -401,18 +401,22 @@
     }
     return null;
   }
-  // Spatial hash for obstacles (static).
+  // Spatial hash for obstacles (static). It is filled by buildGrid() at the very end of this module, after the
+  // last tree thinning, so a tree that was taken off the map never stays behind as an invisible wall.
   const CELL = 120;
   const grid = new Map();
   function gkey(cx, cy) { return cx * 1000 + cy; }
-  const ALL_SOLIDS = OBSTACLES.concat(BORDER_TREES.map(([x, y, s]) => ({ x, y, r: 18 * s, kind: 'borderTree' })));
-  for (const o of ALL_SOLIDS) {
-    const x0 = Math.floor((o.x - o.r) / CELL), x1 = Math.floor((o.x + o.r) / CELL);
-    const y0 = Math.floor((o.y - o.r) / CELL), y1 = Math.floor((o.y + o.r) / CELL);
-    for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) {
-      const k = gkey(cx, cy);
-      if (!grid.has(k)) grid.set(k, []);
-      grid.get(k).push(o);
+  function buildGrid() {
+    grid.clear();
+    const solids = OBSTACLES.concat(BORDER_TREES.map(([x, y, s]) => ({ x, y, r: 18 * s, kind: 'borderTree' })));
+    for (const o of solids) {
+      const x0 = Math.floor((o.x - o.r) / CELL), x1 = Math.floor((o.x + o.r) / CELL);
+      const y0 = Math.floor((o.y - o.r) / CELL), y1 = Math.floor((o.y + o.r) / CELL);
+      for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) {
+        const k = gkey(cx, cy);
+        if (!grid.has(k)) grid.set(k, []);
+        grid.get(k).push(o);
+      }
     }
   }
   function solidsNear(x, y, r) {
@@ -429,7 +433,17 @@
     for (const o of solidsNear(x, y, r + 50)) if (Math.hypot(x - o.x, y - o.y) < o.r + r) return o;
     return null;
   }
-  /** Moves an entity {x,y} by (dx,dy) with circle radius r, sliding along obstacles and water. */
+  const clampX = (x) => Math.max(MARGIN, Math.min(W - MARGIN, x));
+  const clampY = (y) => Math.max(MARGIN + 10, Math.min(H - MARGIN, y));
+  /** Does a circle of radius r at (x, y) overlap any solid in `near` (by more than a hair)? */
+  function overlapsAny(near, x, y, r) {
+    for (const o of near) if (Math.hypot(x - o.x, y - o.y) < o.r + r - 0.5) return true;
+    return false;
+  }
+  /** Moves an entity {x,y} by (dx,dy) with circle radius r, sliding along obstacles and water. Each small step is
+   *  clamped to the world first, then pushed out of the solids a few times (one pass could shove it from one
+   *  trunk into the next). If it still overlaps a solid after that, the step is refused, so a body never squeezes
+   *  through a gap narrower than itself or ends up wedged inside the border trees. */
   function moveEntity(e, dx, dy, r = 16, canSwim = false) {
     const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 12));
     const sx = dx / steps, sy = dy / steps;
@@ -440,16 +454,26 @@
         else if (!inWater(e.x, e.y + sy, r * 0.4)) { nx = e.x; }
         else continue;
       }
-      for (const o of solidsNear(nx, ny, r + 50)) {
-        const d = Math.hypot(nx - o.x, ny - o.y), rr = o.r + r;
-        if (d < rr) {
-          if (d < 0.01) { nx = o.x + rr; }
-          else { nx = o.x + ((nx - o.x) * rr) / d; ny = o.y + ((ny - o.y) * rr) / d; }
+      nx = clampX(nx); ny = clampY(ny);
+      const near = solidsNear(nx, ny, r + 60);
+      for (let pass = 0; pass < 3; pass++) {
+        let pushed = false;
+        for (const o of near) {
+          const d = Math.hypot(nx - o.x, ny - o.y), rr = o.r + r;
+          if (d < rr) {
+            pushed = true;
+            if (d < 0.01) { nx = o.x + rr; }
+            else { nx = o.x + ((nx - o.x) * rr) / d; ny = o.y + ((ny - o.y) * rr) / d; }
+          }
         }
+        if (!pushed) break;
       }
+      nx = clampX(nx); ny = clampY(ny);
+      // still inside something: keep the old spot for this step (unless the old spot was already inside a solid,
+      // e.g. after a spawn or a knockback, where any step out is better than none)
+      if (overlapsAny(near, nx, ny, r) && !overlapsAny(near, e.x, e.y, r)) continue;
       if (!canSwim && inWater(nx, ny, r * 0.4)) continue;
       e.x = nx; e.y = ny;
-      clampWorld(e);
     }
   }
   function inBush(x, y) {
@@ -542,6 +566,7 @@
     TREES.splice(0, TREES.length, ...TREES.filter((t) => keep.has(t)));
     DECOR.splice(0, DECOR.length, ...thinOut(DECOR, 0.10, 7474));
   }
+  buildGrid(); // the solids are final now: nothing above reads the grid
   return {
     CAMP,
     OUTER, OUTER_TREES, OUTER_DECOR, RIVER_OUT, CLIFF, STREAM,

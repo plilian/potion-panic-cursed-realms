@@ -9,8 +9,10 @@
  *  - season points per match = min(loot, 150) + 25 if extracted, +50 if prize winner; first 15 (weekly) /
  *    40 (monthly) matches count; >= minMatches to rank; top-3 paid 50/30/20 (65/35, 100 with fewer)
  *  - empty season => rollover
- * Gas figures are the measured mock-coprocessor gas from the contract test-suite (see docs/COSTS.md);
- * the gas PRICE is a parameter because Sepolia gas prices vary by orders of magnitude.
+ * Gas figures are the FHEVM mock gas from the contract test-suite (docs/COSTS.md section 1); the three
+ * calls the mock does not measure use the Sepolia figures (sections 3 and 4). Real Sepolia gas for the
+ * mock-measured calls was 2 to 5 times higher. The gas PRICE is a parameter because Sepolia gas prices vary
+ * by orders of magnitude. Token allocation results do not depend on gas.
  *
  * Usage: node tools/economy-sim.mjs [--json]
  */
@@ -25,18 +27,19 @@ function rng(seed) {
   };
 }
 
-// Measured gas (hardhat FHEVM mock, see contracts test output). Sepolia gas usage is the same EVM gas.
+// Gas per call. Mock figures from docs/COSTS.md section 1 (Hardhat FHEVM mock, 2026-12-12), except where noted.
 const GAS = {
-  joinFunded: 640_364,
-  joinFree: 243_383,
-  confirmDeposit: 95_000, // checkSignatures + storage; measured range 80-110k
+  joinFunded: 549_501,
+  joinFree: 119_935,
+  confirmDeposit: 389_000, // not measured on the mock: Sepolia, 388,411 and 390,245 (COSTS.md section 3)
   chest: 263_875,
-  hex: 799_833,
-  finalize: 1_510_258,
-  publish: 1_186_247,
-  claimPrize: 359_821,
-  claimRefund: 330_000,
-  setOperator: 50_000,
+  hexElite: 550_944, // first flask on an elite, including drawing its hidden profile
+  hexWarden: 446_430, // a later flask on the Warden
+  finalize: 1_509_727, // funded, 2 humans
+  publish: 1_185_965, // funded + season recording
+  claimPrize: 359_777,
+  claimRefund: 1_073_564, // not measured on the mock: average of the 4 Sepolia refunds (COSTS.md section 4)
+  setOperator: 130_000, // not measured on the mock: about 0.13 M on Sepolia (COSTS.md section 3)
 };
 
 const ALLOCATIONS = [
@@ -50,10 +53,11 @@ const ALLOCATIONS = [
 const SCENARIOS = [
   { name: "1 active player", players: 1, matchesPerDay: 6, humansPerMatch: [1] },
   { name: "2 active players", players: 2, matchesPerDay: 6, humansPerMatch: [2] },
-  { name: "5 active players", players: 5, matchesPerDay: 8, humansPerMatch: [2, 3, 5] },
+  // humansPerMatch never exceeds 4: the contract has 4 wizard slots (SLOTS = 4)
+  { name: "5 active players", players: 5, matchesPerDay: 8, humansPerMatch: [2, 3, 4] },
   { name: "low activity (20 players)", players: 20, matchesPerDay: 6, humansPerMatch: [2, 2, 3] },
-  { name: "medium activity (60 players)", players: 60, matchesPerDay: 30, humansPerMatch: [2, 3, 4, 5] },
-  { name: "high activity (200 players)", players: 200, matchesPerDay: 140, humansPerMatch: [3, 4, 5, 5] },
+  { name: "medium activity (60 players)", players: 60, matchesPerDay: 30, humansPerMatch: [2, 3, 4, 4] },
+  { name: "high activity (200 players)", players: 200, matchesPerDay: 140, humansPerMatch: [3, 4, 4, 4] },
 ];
 
 function simulate({ scenario, alloc, entry = 1_000_000, days = 28, seed = 7, extractRate = 0.62, grinder = false }) {
@@ -97,7 +101,7 @@ function simulate({ scenario, alloc, entry = 1_000_000, days = 28, seed = 7, ext
       if (n < 2) {
         // solo/free match: no deposit, no prize, gas only for confidential actions
         for (const p of chosen) {
-          p.gas += GAS.joinFree + 3 * GAS.chest + 2 * GAS.hex;
+          p.gas += GAS.joinFree + 3 * GAS.chest + GAS.hexElite + GAS.hexWarden;
           p.freeMatches++;
         }
         continue;
@@ -116,7 +120,7 @@ function simulate({ scenario, alloc, entry = 1_000_000, days = 28, seed = 7, ext
       for (const p of chosen) {
         p.deposits += entry;
         p.matches++;
-        p.gas += GAS.joinFunded + GAS.confirmDeposit + 3 * GAS.chest + 2 * GAS.hex;
+        p.gas += GAS.joinFunded + GAS.confirmDeposit + 3 * GAS.chest + GAS.hexElite + GAS.hexWarden;
       }
       // loot ~ skill * noise; extraction probability rises with skill
       const results = chosen.map((p) => {
@@ -239,6 +243,6 @@ if (json) {
   console.log(`Low extraction world (25% base extract rate): funded=${lowExtract.funded} refunded=${lowExtract.refunds} conserved=${lowExtract.conserved}`);
   for (const gwei of [1, 5, 20]) {
     const eth = (grind.gasPerPlayerMatch * gwei) / 1e9;
-    console.log(`Gas cost per player per funded match at ${gwei} gwei: ${eth.toFixed(5)} SepoliaETH`);
+    console.log(`Gas cost per player per funded match at ${gwei} gwei (mostly FHEVM mock gas; Sepolia measured 2 to 5 times more, see docs/COSTS.md): ${eth.toFixed(5)} SepoliaETH`);
   }
 }

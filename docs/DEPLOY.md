@@ -1,9 +1,13 @@
 # Build, test and deploy
 
-Requirements: Node.js ≥ 20 (tested with 24.14), npm ≥ 10. Windows, macOS and Linux.
+Requirements: Node.js 22 or newer (tested with 24.14; `npm test` passes glob patterns to `node --test`,
+which older versions do not support), npm ≥ 10. Windows, macOS and Linux.
 
 ## 1. Contracts (Hardhat + FHEVM mock)
+Run `npm ci` in the repository root first: `contracts/test/ServerBridge.ts` loads
+`server/chain-bridge.mjs`, which needs the root `viem`.
 ```bash
+npm ci                      # in the repository root
 cd contracts
 npm ci
 npx hardhat compile
@@ -50,13 +54,19 @@ Environment:
 | var | default | meaning |
 |---|---|---|
 | `PORT` | 8080 | HTTP + WebSocket port |
+| `HOST` | 0.0.0.0 | listen address |
 | `ATTESTOR_PRIVATE_KEY` | none | enables verified mode; never logged, never sent to clients |
 | `SEPOLIA_RPC_URL` | publicnode | server-side RPC |
 | `PUBLIC_SEPOLIA_RPC_URL` | publicnode | RPC given to browsers (no secret keys!) |
 | `PRIZE_ENTRY_UNITS` | 1000000 | entry per human (1.0 cUSDTMock) |
-| `MATCH_SECONDS` | 240 | match length |
+| `MATCH_SECONDS` | 240 | realm duration written into the signed rosters, the on-chain match window (a Verified Match roster gets 180 s more for the camp); not the game clock, which comes from the engine config (`Arena.DEFAULT_CONFIG`, overridable with `MATCH_CONFIG`) |
 | `MAX_ROOMS` | 200 | capacity |
-| `TRUST_PROXY` | off | set to `1` behind a reverse proxy on the same machine, so per-player limits use the forwarded address |
+| `TRUST_PROXY` | off | `1` behind a reverse proxy on the same machine, so per-player limits use the forwarded address; `any` on hosts where the app is only reachable through the platform's proxy (Render); or a comma list of proxy address prefixes such as `172.17.` |
+| `PUBLIC_HOST` | not set | the public host name, for example `potionpanic.example.com`. Wallet sign-in messages name it, and sign-in requests from any other host are refused. `deploy/install.sh` sets it for you |
+| `AUTH_RATE_PER_MIN` | 30 | sign-in requests per minute from one address |
+| `PRIVATE_IDLE_MS` | 180000 | an invite room nobody is connected to closes after this long |
+| `MAX_PRIVATE_PER_IP` | 3 | open invite rooms one address can create |
+| `PROFILES_FILE`, `REPORTS_FILE` | `data/` | where wallet profiles and signed match reports are kept; point them at a persistent disk on hosts that wipe the app folder |
 
 Wallets need a secure context, so serve over HTTPS in production (any reverse proxy, e.g. Caddy
 `reverse_proxy localhost:8080`, which proxies WebSockets too). `localhost` works for development.
@@ -77,7 +87,7 @@ Updates: `sudo bash deploy/update.sh`. Logs: `journalctl -u potion-panic -f`.
 ## 5. End-to-end verified round on Sepolia (scripted)
 ```bash
 cd chain
-node e2e-sepolia.mjs        # needs contracts/.env with E2E_PLAYER_A_KEY / E2E_PLAYER_B_KEY
+node e2e-sepolia.mjs        # needs contracts/.env with DEPLOYER_PRIVATE_KEY, ATTESTOR_PRIVATE_KEY, E2E_PLAYER_A_KEY, E2E_PLAYER_B_KEY
 ```
 It writes every transaction hash, the gas used and the measured latencies to `docs/sepolia-e2e.json`.
 The file in the repo is the run from 2026-12-12 against the live deployment (19 transactions).

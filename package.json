@@ -9,7 +9,7 @@
     "build:offline": "node tools/build-offline.cjs"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "dependencies": {
     "@zama-fhe/sdk": "3.9.2",

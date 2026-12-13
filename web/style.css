@@ -1287,6 +1287,25 @@ html, body { font-synthesis: none; }
 .pf-history li { grid-template-columns: 52px minmax(0, 1fr) 170px 54px 54px 70px 64px; }
 .pf-xp { font-family: var(--display); font-size: 14px; color: #d9b8ff; text-align: right; }
 .pf-note { font-size: 12px; margin-top: 12px; text-align: center; }
+/* seasons: three sealed places, your own line, last season's revealed top 3 */
+.pf-season-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.pf-season { display: flex; flex-direction: column; gap: 6px; padding: 12px 18px 14px; border: 0 solid transparent; border-image: var(--a-ui-iconBtn) 48 fill / 14px / 0 stretch; }
+.pf-season-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.pf-season-head b { font-family: var(--display); font-size: 17px; color: #ffd98a; text-shadow: var(--ink-shadow); }
+.pf-season-head span, .pf-season-sub, .pf-last small { font-size: 12px; color: #a9c6ba; }
+.pf-top3, .pf-last ol { list-style: none; margin: 2px 0 0; padding: 0; display: grid; gap: 3px; }
+.pf-top3 li, .pf-last li { display: flex; align-items: center; gap: 10px; padding: 4px 8px; border-radius: 8px; background: rgba(0, 0, 0, .18); font-size: 13px; }
+.pf-top3 .pos, .pf-last .pos { flex: none; min-width: 22px; height: 22px; padding: 0 6px; display: grid; place-items: center; border-radius: 99px; font-size: 12px; font-weight: 800; color: #ffd98a; background: rgba(255, 217, 138, .16); }
+.pf-top3 li.sealed b { flex: 1; color: #8fa79c; font-weight: 700; letter-spacing: .08em; }
+.pf-top3 li em, .pf-last li em { font-style: normal; font-weight: 700; color: #ffd98a; }
+.pf-top3 li.me { flex-wrap: wrap; background: rgba(242, 200, 107, .12); border: 1px solid rgba(242, 200, 107, .35); }
+.pf-top3 li.me small { flex: 1; color: #a9c6ba; }
+.pf-top3 li.me .pts { color: #ffd98a; }
+.pf-last li b { flex: 1; }
+.pf-last li.mine { border: 1px solid rgba(242, 200, 107, .5); }
+.pf-season .pf-btn { align-self: flex-start; margin-top: 4px; }
+.pf-season-busy { text-align: center; margin-top: 8px; }
+@media (max-width: 760px) { .pf-season-grid { grid-template-columns: 1fr; } }
 @media (max-width: 760px) {
   .pf-top { grid-template-columns: 1fr; justify-items: center; text-align: center; gap: 8px; }
   .pf-top .res-portrait img { width: 96px; }
@@ -1651,3 +1670,27 @@ body.touch .ctl-h { display: none; }
   .tip-ic img { width: 30px; height: 30px; }
   .tip-tx b { font-size: 13px; } .tip-tx span { font-size: 11px; line-height: 1.35; }
 }
+
+/* Touch Settings button: the top right corner on phones (the wizards panel is hidden there); wider screens put
+   it just left of that panel (placeXray in app.js). The queue strip owns the top of the camp, so it hides there. */
+#touch .tmenu { position: absolute; top: 8px; right: 8px; width: 42px; height: 42px; padding: 0; pointer-events: auto; touch-action: manipulation; }
+#touch .tmenu svg { width: 20px; height: 20px; }
+body.in-camp #touch .tmenu { display: none; }
+/* Phones hide the flask bar, so the four Hex Flasks stand in a column at the right edge: above the minimap when
+   CAST is hidden (auto cast), straight above the buttons when CAST makes the block taller than the minimap. */
+.tbtns .tflasks { display: none; position: absolute; right: 0; bottom: calc(100% + 131px); flex-direction: column; gap: 6px; }
+.tbtns.manual .tflasks { bottom: calc(100% + 8px); }
+@media (max-width: 760px) { body.touch .tbtns .tflasks { display: flex; } }
+.tbtns .tflasks button { width: 36px; height: 36px; padding: 0; display: grid; place-items: center; touch-action: none;
+  background: radial-gradient(circle, color-mix(in srgb, var(--e) 55%, transparent) 0 56%, transparent 60%), var(--a-ui-round) center / contain no-repeat; }
+.tbtns .tflasks button img { width: 24px; height: 24px; pointer-events: none; }
+.tbtns .tflasks button.sel { filter: drop-shadow(0 0 6px var(--e)); }
+.tbtns .tflasks button.on { transform: scale(.92); }
+.tbtns .tflasks.cool button { filter: saturate(.45) brightness(.8); }
+/* a verified button waits while the wallet check runs */
+.mode:disabled { opacity: .7; cursor: progress; }
+/* "Join in wallet" in the docked queue card: as small as Cancel next to it */
+@media (max-width: 1199px) { #queue.docked #queueJoin { padding: 4px 18px; font-size: 12px; min-height: 0; height: 30px; } }
+@media (max-width: 760px), (pointer: coarse) { #queue.docked #queueJoin { height: 26px; min-width: 0; min-height: 0; padding: 0 8px; font-size: 10.5px; } }
+/* dialogs take keyboard focus when they open; the full-screen backdrop itself needs no ring */
+.modal:focus { outline: none; }

@@ -25,12 +25,13 @@ import ABIS from "./abi.json";
 
 /**
  * Public RPCs are load-balanced: a read right after a receipt can reach a node that has not seen that block
- * yet and return stale state (an all-zero handle on the first live Sepolia run). Reads are pinned to the
- * newest block this client has seen in a receipt, and retried while the node catches up.
+ * yet and return stale state (an all-zero handle on the first live Sepolia run). Once a receipt was seen,
+ * reads go to the newer of that block and the chain head (so other players' changes stay visible; viem
+ * caches the head for a few seconds), and are retried while a lagging node does not have that block yet.
  */
 function freshReads(pc) {
   let lastBlock = 0n;
-  const read = pc.readContract.bind(pc), wait = pc.waitForTransactionReceipt.bind(pc);
+  const read = pc.readContract.bind(pc), wait = pc.waitForTransactionReceipt.bind(pc), head = pc.getBlockNumber.bind(pc);
   return Object.assign(Object.create(pc), {
     async waitForTransactionReceipt(args) {
       const r = await wait(args);
@@ -40,7 +41,13 @@ function freshReads(pc) {
     async readContract(params) {
       for (let i = 0; ; i++) {
         try {
-          return await read(lastBlock && params.blockNumber == null ? { ...params, blockNumber: lastBlock } : params);
+          if (!lastBlock || params.blockNumber != null || params.blockTag != null) return await read(params);
+          let at = lastBlock;
+          try {
+            const h = await head();
+            if (h > at) at = h;
+          } catch {}
+          return await read({ ...params, blockNumber: at });
         } catch (e) {
           if (i >= 20) throw e;
           await new Promise((res) => setTimeout(res, 1500));
@@ -70,6 +77,7 @@ const ERC20_ABI = parseAbi([
 ]);
 const SEPOLIA_HEX = "0xaa36a7";
 const ZERO = "0x0000000000000000000000000000000000000000";
+const isZeroHex = (h) => !h || /^0x0+$/.test(h);
 const STATUS = ["None", "Funding", "Active", "Finalizing", "Settled", "Refunding", "Cancelled"];
 
 const state = {
@@ -89,6 +97,10 @@ function emit(type, data) {
       fn(type, data);
     } catch {}
   }
+}
+/** The realm a PotionPanicRealms call is about (its first argument), so the page files the tx under it. */
+function realmOf(params, address) {
+  return state.cfg && (address || params.address) === state.cfg.realms && params.args ? params.args[0] : undefined;
 }
 function record(kind, hash, extra = {}) {
   const entry = { kind, hash, url: `https://sepolia.etherscan.io/tx/${hash}`, t: Date.now(), ...extra };
@@ -228,10 +240,14 @@ async function sendMain(params, kind) {
   // txStage lets the page say what is happening: waiting for the wallet, sent, confirmed
   emit("txStage", { kind, stage: "wallet" });
   const hash = await state.walletClient.writeContract({ account: state.account, chain: sepolia, ...params });
-  record(kind, hash, { pending: true });
+  const realmId = realmOf(params);
+  record(kind, hash, { pending: true, realmId });
   emit("txStage", { kind, stage: "sent", hash });
   const receipt = await state.publicClient.waitForTransactionReceipt({ hash });
-  if (receipt.status !== "success") throw new Error(`${kind} reverted (${hash})`);
+  if (receipt.status !== "success") {
+    emit("txFailed", { kind, hash, realmId });
+    throw new Error(`${kind} reverted (${hash})`);
+  }
   emit("txStage", { kind, stage: "confirmed", hash });
   emit("txConfirmed", { kind, hash, gasUsed: receipt.gasUsed });
   return { hash, receipt };
@@ -272,15 +288,58 @@ function loadSession(realmId) {
 function bindSession(realmId, pk) {
   const account = privateKeyToAccount(pk);
   const walletClient = createWalletClient({ account, chain: sepolia, transport: http(state.cfg.rpcUrl || zamaSepolia.network) });
-  const s = { account, walletClient, sdk: makeSdk(walletClient), realmId };
+  // the SDK (with its encryption workers) is made only when this key first encrypts or decrypts
+  let sdk = null;
+  const s = {
+    account,
+    walletClient,
+    realmId,
+    get sdk() {
+      return sdk || (sdk = makeSdk(walletClient));
+    },
+    close() {
+      if (sdk) {
+        try {
+          sdk.terminate();
+        } catch {}
+      }
+      sdk = null;
+    },
+  };
   state.sessions[realmId] = s;
   return s;
 }
 
 function newSession(realmId) {
+  const old = state.sessions[realmId];
+  if (old) old.close();
   const pk = generatePrivateKey();
   sessionStorage.setItem(sessionStoreKey(realmId), pk); // tab-scoped; never sent anywhere
   return bindSession(realmId, pk);
+}
+
+/** Frees a session key's SDK workers once its job is done; the key itself stays in sessionStorage. */
+function closeSession(realmId, s) {
+  s.close();
+  if (state.sessions[realmId] === s) delete state.sessions[realmId];
+}
+
+/** True when this key is already registered on chain for someone or something else (keys are first come,
+ *  first served), so joinRealm would revert with BadArgument. */
+async function sessionTaken(s, realmId) {
+  const [owner, boundRealm] = await state.publicClient.readContract({ address: state.cfg.realms, abi: REALMS_ABI, functionName: "sessions", args: [s.account.address] });
+  if (isZeroHex(owner)) return false;
+  return !(state.account && getAddress(owner) === state.account && String(boundRealm).toLowerCase() === String(realmId).toLowerCase());
+}
+
+/** Whether this realm's session key holds enough test ETH for about `gas` at the current fee. */
+async function sessionCanPay(realmId, gas = 3_000_000n) {
+  await loadConfig();
+  const s = loadSession(realmId);
+  if (!s) return { ok: false, reason: "no-session" };
+  const [balance, fees] = await Promise.all([state.publicClient.getBalance({ address: s.account.address }), state.publicClient.estimateFeesPerGas()]);
+  const need = BigInt(gas) * fees.maxFeePerGas;
+  return { ok: balance >= need, balance, need, reason: balance >= need ? null : "low" };
 }
 
 async function sendSession(realmId, params, kind) {
@@ -317,22 +376,24 @@ async function sendSession(realmId, params, kind) {
   } finally {
     release();
   }
-  record(kind, hash, { pending: true, session: true });
+  const realmId_ = realmOf(params, state.cfg.realms);
+  record(kind, hash, { pending: true, session: true, realmId: realmId_ });
   const receipt = await state.publicClient.waitForTransactionReceipt({ hash });
-  if (receipt.status !== "success") throw new Error(`${kind} reverted (${hash})`);
+  if (receipt.status !== "success") {
+    emit("txFailed", { kind, hash, realmId: realmId_ });
+    throw new Error(`${kind} reverted (${hash})`);
+  }
   emit("txConfirmed", { kind, hash, gasUsed: receipt.gasUsed });
   return { hash, receipt };
 }
 
-/** Return any unused gas budget from the session key to the main wallet. */
-/** Sends what is left on this realm's session key back to the main wallet.
- *  Returns { hash, amount } or { skipped: 'no-session' | 'empty' }. */
+/** Sends what is left on this realm's session key back to the wallet that funded it: the key's owner as
+ *  registered on chain, never whichever account the wallet has selected right now.
+ *  Returns { hash, amount, to } or { skipped: 'no-session' | 'empty' }. */
 async function sweepSession(realmId) {
   await loadConfig();
   const s = loadSession(realmId);
   if (!s) return { skipped: "no-session" };
-  const to = state.account || (await window.ethereum.request({ method: "eth_accounts" }).then((a) => (a && a[0] ? getAddress(a[0]) : null)).catch(() => null));
-  if (!to) throw new Error("Connect your wallet first");
   const pc = state.publicClient;
   await (s.queue || Promise.resolve()); // never jump ahead of a finalize or hex the key is still sending
   // wait for the key's own transactions (finalize, publish) to settle, so the balance and nonce are final
@@ -342,6 +403,13 @@ async function sweepSession(realmId) {
     await new Promise((r) => setTimeout(r, 3000));
   }
   const bal = await pc.getBalance({ address: s.account.address });
+  if (bal === 0n) {
+    closeSession(realmId, s);
+    return { skipped: "empty", balance: bal };
+  }
+  const [owner] = await pc.readContract({ address: state.cfg.realms, abi: REALMS_ABI, functionName: "sessions", args: [s.account.address] });
+  if (isZeroHex(owner)) throw new Error("This session key is not registered on Sepolia, so there is no wallet to return its gas to");
+  const to = getAddress(owner);
   // a smart-account wallet (EIP-7702 / contract) needs more than 21000 gas to receive ETH: estimate it
   let gas = 21000n;
   try { gas = await pc.estimateGas({ account: s.account.address, to, value: 1n }); } catch {}
@@ -349,13 +417,20 @@ async function sweepSession(realmId) {
   const fees = await pc.estimateFeesPerGas();
   const maxFeePerGas = fees.maxFeePerGas * 2n, maxPriorityFeePerGas = fees.maxPriorityFeePerGas;
   const fee = gas * maxFeePerGas;
-  if (bal <= fee) return { skipped: "empty", balance: bal };
+  if (bal <= fee) {
+    closeSession(realmId, s);
+    return { skipped: "empty", balance: bal };
+  }
   const amount = bal - fee;
   const hash = await s.walletClient.sendTransaction({ account: s.account, chain: sepolia, to, value: amount, gas, maxFeePerGas, maxPriorityFeePerGas });
-  record("Return unused session budget", hash);
+  record("Return unused session budget", hash, { realmId, session: true });
   const receipt = await pc.waitForTransactionReceipt({ hash });
-  if (receipt.status !== "success") throw new Error(`Return reverted (${hash})`);
-  return { hash, amount };
+  if (receipt.status !== "success") {
+    emit("txFailed", { kind: "Return unused session budget", hash, realmId });
+    throw new Error(`Return reverted (${hash})`);
+  }
+  closeSession(realmId, s); // its job is done: stop the SDK workers
+  return { hash, amount, to };
 }
 
 // ------------------------------------------------------------------ realm lifecycle
@@ -373,19 +448,36 @@ async function realmInfo(realmId) {
  */
 async function joinRealm(roster, slot, budgetEth = "0.02") {
   await loadConfig();
-  const s = loadSession(roster.realmId) || newSession(roster.realmId);
-  const expiry = Math.floor(Date.now() / 1000) + 90 * 60;
+  let s = loadSession(roster.realmId) || newSession(roster.realmId);
+  // session keys are registered first come, first served (a duplicated tab copies sessionStorage, key and all):
+  // a key that is already taken would make the join revert, so make a fresh one before asking the wallet
+  if (await sessionTaken(s, roster.realmId).catch(() => false)) s = newSession(roster.realmId);
   const value = parseEther(String(budgetEth));
-  const res = await sendMain(
-    {
-      address: state.cfg.realms,
-      abi: REALMS_ABI,
-      functionName: "joinRealm",
-      args: [roster.realmId, roster.players, roster.humanMask, BigInt(roster.entry), roster.duration, roster.joinDeadline, roster.sig, slot, s.account.address, expiry],
-      value,
-    },
-    roster.entry && BigInt(roster.entry) > 0n ? "Join prize realm + deposit + session" : "Join verified realm + session",
-  );
+  const kind = roster.entry && BigInt(roster.entry) > 0n ? "Join prize realm + deposit + session" : "Join verified realm + session";
+  const send = (key) =>
+    sendMain(
+      {
+        address: state.cfg.realms,
+        abi: REALMS_ABI,
+        functionName: "joinRealm",
+        args: [roster.realmId, roster.players, roster.humanMask, BigInt(roster.entry), roster.duration, roster.joinDeadline, roster.sig, slot, key.account.address, Math.floor(Date.now() / 1000) + 90 * 60],
+        value,
+      },
+      kind,
+    );
+  let res;
+  try {
+    res = await send(s);
+  } catch (e) {
+    // BadArgument because the key got taken in the meantime: one retry with a fresh key (the wallet asks again)
+    const msg = String(e && (e.shortMessage || e.details || e.message));
+    if (!/BadArgument|revert/i.test(msg)) throw e;
+    const taken = await sessionTaken(s, roster.realmId).catch(() => /BadArgument/.test(msg));
+    if (!taken) throw e;
+    s = newSession(roster.realmId);
+    emit("joinRetry", { realmId: roster.realmId });
+    res = await send(s);
+  }
   return { ...res, sessionKey: s.account.address };
 }
 
@@ -397,6 +489,16 @@ async function publicDecrypt(handles, sdk) {
   }
   const out = await (sdk || state.sdk || state.readonlySdk).decryption.decryptPublicValues(handles);
   return out;
+}
+
+/** Public decryption of one handle in this browser (never with a session SDK, so it does not queue behind
+ *  an encryption). Used to check a result the server reported. */
+async function publicValue(handle) {
+  await loadConfig();
+  const out = await publicDecrypt([handle]);
+  const v = out.clearValues[handle];
+  if (v == null) throw new Error("The Zama relayer returned no value for that handle");
+  return Number(v);
 }
 
 /** Relay the KMS-signed decryption of every joined-but-unconfirmed deposit (anyone may do this). */
@@ -479,20 +581,31 @@ async function decryptMine(realmId, slot) {
 async function finalize(realmId, report, via) {
   const key = via || realmId;
   const s = loadSession(key);
+  if (via && !s) throw new Error("The session key of your current match is not in this tab"); // never a surprise wallet pop-up
   const params = { functionName: "finalize", args: [realmId, report.extractedMask, report.events, report.sig] };
   if (s) return sendSession(key, params, "Finalize realm (encrypted scoring)");
   return sendMain({ address: state.cfg.realms, abi: REALMS_ABI, ...params }, "Finalize realm (encrypted scoring)");
 }
 
+/** The encrypted winner indices that need a public decryption (null where the winner was public already). */
+async function winnerHandles(realmId) {
+  await loadConfig();
+  const [prize, arena] = await state.publicClient.readContract({ address: state.cfg.realms, abi: REALMS_ABI, functionName: "winnerHandles", args: [realmId] });
+  return { prize: isZeroHex(prize) ? null : prize, arena: isZeroHex(arena) ? null : arena };
+}
+
+/** Publishes the KMS-decrypted winners. `prize` / `arena` are the decrypted seats, or null where nothing
+ *  had to be decrypted (0 or 1 candidates: the contract set that winner itself). */
 async function publishResults(realmId, via) {
-  const [prizeH, arenaH] = await state.publicClient.readContract({ address: state.cfg.realms, abi: REALMS_ABI, functionName: "winnerHandles", args: [realmId] });
-  const handles = [prizeH, arenaH].filter((h) => !/^0x0+$/.test(h));
   const key = via || realmId;
   const s = loadSession(key);
+  if (via && !s) throw new Error("The session key of your current match is not in this tab");
+  const w = await winnerHandles(realmId);
+  const handles = [w.prize, w.arena].filter(Boolean);
   const out = await publicDecrypt(handles, s?.sdk);
-  const prize = /^0x0+$/.test(prizeH) ? 0 : Number(out.clearValues[prizeH]);
-  const arena = /^0x0+$/.test(arenaH) ? 0 : Number(out.clearValues[arenaH]);
-  const params = { functionName: "publishResults", args: [realmId, prize, arena, out.decryptionProof] };
+  const prize = w.prize ? Number(out.clearValues[w.prize]) : null;
+  const arena = w.arena ? Number(out.clearValues[w.arena]) : null;
+  const params = { functionName: "publishResults", args: [realmId, prize ?? 0, arena ?? 0, out.decryptionProof] };
   const tx = s ? await sendSession(key, params, "Publish verified winners") : await sendMain({ address: state.cfg.realms, abi: REALMS_ABI, ...params }, "Publish verified winners");
   return { ...tx, prize, arena };
 }
@@ -508,17 +621,25 @@ async function cancelFunding(realmId) {
 }
 
 /**
- * This wallet's matches that started but were never finalized (the tab closed mid-match), with the time
- * each may be closed: the contract allows cancelStale() FINALIZE_GRACE (30 min) after the match's end.
+ * This wallet's matches that were left open: started but never finalized (the tab closed mid-match), or
+ * finalized but with winners never published. Each comes with the time it may be closed with cancelStale():
+ * FINALIZE_GRACE (30 min) after the match's end, or PUBLISH_GRACE (2 h) after the finalize.
  */
 async function myOpenRealms(address) {
   const list = await proofHistory(address, 40, false);
-  const open = list.filter((x) => x.slot != null && x.status === "Active");
+  const open = list.filter((x) => x.slot != null && (x.status === "Active" || x.status === "Finalizing"));
   const out = [];
   for (const x of open) {
     const info = await realmInfo(x.realmId);
-    if (info.statusCode !== 2) continue;
-    out.push({ realmId: x.realmId, startedAt: info.startedAt, closableAt: info.startedAt + info.duration + 30 * 60 });
+    if (info.statusCode === 2) {
+      out.push({ realmId: x.realmId, statusCode: 2, startedAt: info.startedAt, closableAt: info.startedAt + info.duration + 30 * 60 });
+    } else if (info.statusCode === 3) {
+      let finalizedAt = 0;
+      try {
+        finalizedAt = Number((await state.publicClient.readContract({ address: state.cfg.realms, abi: REALMS_ABI, functionName: "getRules", args: [x.realmId] }))[3]);
+      } catch {}
+      out.push({ realmId: x.realmId, statusCode: 3, startedAt: info.startedAt, closableAt: finalizedAt ? finalizedAt + 2 * 3600 : Infinity });
+    }
   }
   return out;
 }
@@ -528,14 +649,24 @@ async function myOpenRealms(address) {
 async function closeStaleRealm(realmId, viaRealmId) {
   const params = { functionName: "cancelStale", args: [realmId] };
   if (viaRealmId && loadSession(viaRealmId)) return sendSession(viaRealmId, params, "Close your unfinished earlier match");
+  if (viaRealmId) throw new Error("The session key of your current match is not in this tab");
   return sendMain({ address: state.cfg.realms, abi: REALMS_ABI, ...params }, "Close your unfinished earlier match");
 }
 
-async function myFinalScore(realmId, slot) {
+/** The handle of this seat's final score, or null when there is none (the wizard did not extract). */
+async function finalScoreHandle(realmId, slot) {
+  await loadConfig();
   const h = await state.publicClient.readContract({ address: state.cfg.realms, abi: REALMS_ABI, functionName: "finalScoreHandle", args: [realmId, slot] });
-  if (/^0x0+$/.test(h)) return null;
-  const s = loadSession(realmId);
-  const out = await (s ? s.sdk : state.sdk).decryption.decryptValues([{ encryptedValue: h, contractAddress: state.cfg.realms }]);
+  return isZeroHex(h) ? null : h;
+}
+
+/** The contract grants the final score to the player's main wallet only (not the session key), so this
+ *  decrypts with the main wallet: it asks for one signature. */
+async function myFinalScore(realmId, slot) {
+  const h = await finalScoreHandle(realmId, slot);
+  if (!h) return null;
+  if (!state.sdk) throw new Error("Connect your wallet first");
+  const out = await state.sdk.decryption.decryptValues([{ encryptedValue: h, contractAddress: state.cfg.realms }]);
   return Number(out[h]);
 }
 
@@ -610,23 +741,84 @@ async function proofHistory(address, limit = 25, all = false) {
   }));
 }
 
+/** The season contract's fixed rules (immutable, so read once). */
+let seasonRulesCache = null;
+async function seasonRules() {
+  if (seasonRulesCache) return seasonRulesCache;
+  const rd = (fn) => state.publicClient.readContract({ address: state.cfg.seasons, abi: SEASONS_ABI, functionName: fn, args: [] });
+  const [minMatches, claimWindow, rankingDelay, weekly, monthly, maxW, maxM] = await Promise.all([
+    rd("minMatches"), rd("claimWindowSeasons"), rd("rankingDelay"), rd("weeklyLength"), rd("monthlyLength"), rd("maxCountedWeekly"), rd("maxCountedMonthly"),
+  ]);
+  seasonRulesCache = {
+    minMatches: Number(minMatches),
+    claimWindow: Number(claimWindow),
+    rankingDelay: Number(rankingDelay),
+    length: [Number(weekly), Number(monthly)],
+    maxCounted: [Number(maxW), Number(maxM)],
+  };
+  return seasonRulesCache;
+}
+
+/**
+ * Both season tracks as the contract sees them: the running season (points stay encrypted, so no standings),
+ * the season before it (its top 3 once published) and, for a connected wallet, its own counted matches and
+ * whether a reward from the last season is still waiting to be claimed.
+ */
 async function seasonOverview() {
   await loadConfig();
   const pc = state.publicClient;
   const a = state.cfg.seasons;
-  const out = {};
+  const rd = (fn, args) => pc.readContract({ address: a, abi: SEASONS_ABI, functionName: fn, args });
+  const rules = await seasonRules();
+  const me = state.account;
+  const out = { rules };
   for (const [kind, name] of [
     [0, "weekly"],
     [1, "monthly"],
   ]) {
-    const id = await pc.readContract({ address: a, abi: SEASONS_ABI, functionName: "currentSeason", args: [kind] });
-    const [start, end] = await pc.readContract({ address: a, abi: SEASONS_ABI, functionName: "seasonBounds", args: [kind, id] });
-    const s = await pc.readContract({ address: a, abi: SEASONS_ABI, functionName: "getSeason", args: [kind, id] });
-    const prevId = id > 0 ? id - 1 : null;
-    const prev = prevId != null ? await pc.readContract({ address: a, abi: SEASONS_ABI, functionName: "getSeason", args: [kind, prevId] }) : null;
+    const id = await rd("currentSeason", [kind]);
+    const [[start, end], s] = await Promise.all([rd("seasonBounds", [kind, id]), rd("getSeason", [kind, id])]);
+    let prev = null;
+    if (id > 0) {
+      const pid = id - 1;
+      const [[, pend], p] = await Promise.all([rd("seasonBounds", [kind, pid]), rd("getSeason", [kind, pid])]);
+      const ended = Number(pend);
+      prev = {
+        id: Number(pid),
+        end: ended,
+        pool: p[0],
+        participants: Number(p[3]),
+        cursor: Number(p[4]),
+        eligible: Number(p[5]),
+        rankingDone: p[6],
+        published: p[7],
+        winners: p[8],
+        rewards: p[9],
+        rankFrom: ended + rules.rankingDelay,
+        claimBy: ended + rules.claimWindow * rules.length[kind],
+        myPlace: 0,
+        myReward: 0n,
+        myClaim: null, // 'ready' | 'claimed' | 'expired' for a wallet in the published top 3
+      };
+      const k = me && prev.published ? prev.winners.findIndex((w) => w.toLowerCase() === me.toLowerCase()) : -1;
+      if (k >= 0 && prev.rewards[k] > 0n) {
+        prev.myPlace = k + 1;
+        prev.myReward = prev.rewards[k];
+        if (Date.now() / 1000 > prev.claimBy) prev.myClaim = "expired";
+        else {
+          try {
+            await pc.simulateContract({ address: a, abi: SEASONS_ABI, functionName: "claim", args: [kind, pid], account: me });
+            prev.myClaim = "ready";
+          } catch (e) {
+            const why = String((e && (e.shortMessage || e.message)) || "");
+            prev.myClaim = /NotWinner/.test(why) ? "claimed" : /BadState/.test(why) ? "expired" : "ready";
+          }
+        }
+      }
+    }
     let mine = null;
-    if (state.account) {
-      const [, matches] = await pc.readContract({ address: a, abi: SEASONS_ABI, functionName: "playerSeason", args: [kind, id, state.account] });
+    if (me) {
+      const [, matches] = await rd("playerSeason", [kind, id, me]);
       mine = { matches: Number(matches) };
     }
     out[name] = {
@@ -640,7 +832,7 @@ async function seasonOverview() {
       published: s[7],
       winners: s[8],
       rewards: s[9],
-      prev: prev ? { id: Number(prevId), pool: prev[0], rankingDone: prev[6], published: prev[7], winners: prev[8], rewards: prev[9], cursor: Number(prev[4]), participants: Number(prev[3]) } : null,
+      prev,
       mine,
     };
   }
@@ -710,9 +902,13 @@ window.PotionChain = {
   claimRefund,
   cancelFunding,
   myFinalScore,
+  finalScoreHandle,
+  winnerHandles,
+  publicValue,
   myOpenRealms,
   closeStaleRealm,
   sweepSession,
+  sessionCanPay,
   proofHistory,
   warmEncryption,
   hasSession: (realmId) => Boolean(state.cfg && loadSession(realmId)),

@@ -365,6 +365,153 @@ test('full matches are deterministic for a seed and never produce NaN', () => {
   }
 });
 
+test('only the trees still on the map are solid, and nobody squeezes through a gap narrower than a wizard', () => {
+  // the last tree thinning runs after everything else: no removed tree may stay behind as an invisible wall
+  for (let x = 0; x <= World.W; x += 8) {
+    for (let y = 0; y <= World.H; y += 8) {
+      const o = World.pointBlocked(x, y, 0);
+      if (o && o.kind !== 'borderTree') assert.ok(World.OBSTACLES.includes(o), `invisible solid ${o.kind} at ${Math.round(o.x)},${Math.round(o.y)}`);
+    }
+  }
+  const solids = World.OBSTACLES.concat(World.BORDER_TREES.map(([x, y, s]) => ({ x, y, r: 18 * s })));
+  let tried = 0;
+  for (let i = 0; i < solids.length; i++) {
+    for (let j = i + 1; j < solids.length; j++) {
+      const a = solids[i], b = solids[j], d = Math.hypot(a.x - b.x, a.y - b.y), gap = d - a.r - b.r;
+      if (gap <= 0.5 || gap >= 30) continue;
+      const ux = (b.x - a.x) / d, uy = (b.y - a.y) / d, mx = a.x + ux * (a.r + gap / 2), my = a.y + uy * (a.r + gap / 2);
+      for (const sgn of [1, -1]) {
+        const sx = mx - uy * sgn * 45, sy = my + ux * sgn * 45;
+        if (World.pointBlocked(sx, sy, 16) || World.inWater(sx, sy, 8) || sx < 60 || sy < 70 || sx > World.W - 60 || sy > World.H - 60) continue;
+        const e = { x: sx, y: sy };
+        tried++;
+        for (let k = 0; k < 45; k++) World.moveEntity(e, uy * sgn * 7, -ux * sgn * 7, 16);
+        assert.ok(((e.x - mx) * -uy + (e.y - my) * ux) * sgn > -20, `walked through a ${gap.toFixed(1)} gap at ${Math.round(mx)},${Math.round(my)}`);
+        assert.ok(!World.pointBlocked(e.x, e.y, 15), 'ended up inside a solid');
+      }
+    }
+  }
+  assert.ok(tried > 20, `tested ${tried} narrow gaps`);
+});
+
+test('heal, dash, pickup and hit events never give away a wizard hidden in a bush', () => {
+  const g = lab();
+  const bush = World.BUSHES.filter((b) => !World.inBog(b.x, b.y)).sort((a, b) => b.r - a.r)[0];
+  const [watcher, foe, hid] = g.players;
+  hid.x = bush.x; hid.y = bush.y; hid.hp = 40; hid.reagents = 10;
+  watcher.x = bush.x + 600; watcher.y = bush.y;
+  foe.x = bush.x + 200; foe.y = bush.y;
+  assert.ok(World.inBush(hid.x, hid.y));
+  g.pickups.push({ id: g.nextId++, x: hid.x + 10, y: hid.y, kind: 'reagent', value: 1, t: -9 });
+  A.step(g, { 2: { heal: true } }, DT);
+  A.step(g, { 2: { dash: true, dx: 1 } }, DT);
+  hid.x = bush.x; hid.y = bush.y; hid.kx = hid.ky = 0; hid.dashT = 0; hid.st.iframe = 0; // back in the leaves
+  const types = (v) => v.events.filter((e) => e.owner === 2 || e.target === 2).map((e) => e.type);
+  const own = types(A.view(g, 2));
+  for (const t of ['heal', 'dash', 'pickup']) assert.ok(own.includes(t), `the hidden wizard sees its own ${t}`);
+  assert.equal(A.view(g, 0).players[2].concealed, true);
+  assert.deepEqual(types(A.view(g, 0)), [], 'a far viewer learns nothing about the hidden wizard');
+  // Sol's Sunburst catches the bush from 170 away: the caster still sees its own hit, the far viewer does not
+  foe.hero = 4; foe.ult = 100; foe.x = bush.x + 170;
+  assert.equal(A.view(g, 1).players[2].concealed, true);
+  A.step(g, { 1: { ult: true } }, DT);
+  assert.ok(A.view(g, 1).events.some((e) => e.type === 'hit' && e.target === 2 && e.src === 1), 'the caster sees its hit');
+  assert.ok(!A.view(g, 0).events.some((e) => e.type === 'hit' && e.target === 2));
+  // once it is revealed, the same events are public again
+  hid.st.reveal = 1;
+  assert.ok(types(A.view(g, 0)).includes('heal'));
+});
+
+test('view(g, slot, sinceId) sends only new events and a cursor; without it nothing changes', () => {
+  const g = lab();
+  g.players[3].x = 1160; g.players[3].y = 820;
+  const full0 = A.view(g, 0);
+  assert.equal(full0.evTo, undefined, 'the default view has no cursor');
+  let cur = -1;
+  const seen = [];
+  for (let i = 0; i < 90; i++) {
+    A.step(g, { 0: { fire: true, aim: 0 }, 1: { fire: true, aim: Math.PI }, 3: { flask: true, ax: 860, ay: 820 } }, DT);
+    const v = A.view(g, 0, cur);
+    for (const e of v.events) { assert.ok(e.id > cur, 'only newer events'); assert.notEqual(e.type, 'hexNoReagents', 'no private event of another seat'); seen.push(e.id); }
+    assert.ok(v.evTo >= cur);
+    cur = v.evTo;
+  }
+  assert.equal(new Set(seen).size, seen.length, 'no event is sent twice');
+  const full = A.view(g, 0).events.map((e) => e.id);
+  assert.ok(full.length > 10);
+  for (const id of full) assert.ok(seen.includes(id), `event ${id} was delivered incrementally`);
+  assert.deepEqual(A.view(g, 0, -1).events, A.view(g, 0).events, 'sinceId -1 returns the whole buffer');
+  assert.equal(A.view(g, 0, cur).events.length, 0);
+  assert.equal(A.view(g, 0, cur).evTo, cur);
+});
+
+test('burn and poison ticks credit whoever applied them; the bog credits nobody', () => {
+  // the bog's poison does not hand an old attacker the kill (or keep revealing them)
+  const g = lab();
+  const [p, old] = g.players;
+  p.x = 470; p.y = 1280; p.hp = 3;
+  assert.ok(World.inBog(p.x, p.y) && !World.pointBlocked(p.x, p.y, 16));
+  p.lastHitBy = 1; p.lastHitT = g.time - 10;
+  const evs = run(g, 3);
+  const kill = evs.find((e) => e.type === 'kill');
+  assert.ok(kill && kill.victim === 0, 'the bog killed the wizard');
+  assert.equal(kill.killer, -1);
+  assert.equal(old.kills, 0);
+  assert.equal(old.st.reveal, 0, 'the old attacker was never revealed by bog ticks');
+  // a burn is credited to the Ember who lit it, even if another wizard hit the victim afterwards
+  const h = lab();
+  const [v, ember, other] = h.players;
+  ember.hero = 0; ember.x = v.x + 100; ember.y = v.y;
+  other.x = v.x; other.y = v.y + 300;
+  run(h, 0.6, (s) => (s.time < 20.04 ? { 1: { fire: true, aim: Math.atan2(v.y - 14 - ember.y, v.x - ember.x) } } : {}));
+  assert.ok(v.st.burn > 0, 'the fireball set the target on fire');
+  v.hp = 2; v.lastHitBy = 2; v.lastHitT = h.time; // wizard 2 hit it last
+  const k2 = run(h, 1.5).find((e) => e.type === 'kill');
+  assert.ok(k2, 'the burn finished it');
+  assert.equal(k2.killer, 1);
+});
+
+test('a kill by a wizard who already escaped or fell counts as the realm\'s: no credit, the loot drops', () => {
+  const g = lab({ config: { elitesAt: 0, bossAt: 0, portalsAt: 0 } });
+  run(g, 0.1);
+  g.monsters = [];
+  const P = World.PORTALS[0];
+  const [a, b] = g.players;
+  a.hero = 2; a.x = P.x; a.y = P.y + 10; a.essence = 30; a.reagents = 0;
+  A.step(g, { 0: { ability: true, ax: P.x + 60, ay: P.y + 40 } }, DT); // Bramble plants a thorn trap...
+  const trap = g.zones.find((z) => z.kind === 'trap' && z.owner === 0);
+  assert.ok(trap, 'trap planted');
+  for (let i = 0; i < 150 && !a.extracted; i++) { A.step(g, {}, DT); g.monsters = []; }
+  assert.equal(a.extracted, true, '...and escapes');
+  b.x = trap.x - 70; b.y = trap.y; b.hp = 5; b.essence = 50;
+  const evs = run(g, 2, () => ({ 1: { dx: 1, dy: 0 } }));
+  const kill = evs.find((e) => e.type === 'kill');
+  assert.ok(kill && kill.victim === 1, 'the trap killed the walker');
+  assert.equal(kill.killer, -1);
+  assert.equal(a.essence, 30, 'nothing reaches the escaped wizard');
+  assert.equal(a.kills, 0);
+  assert.ok(g.pickups.some((q) => q.kind === 'essence'), 'the victim\'s essence drops as pickups');
+  assert.deepEqual(A.report(g).chainEvents.filter((e) => e[0] === 1), [[1, 1, 255]]);
+});
+
+test('an elite hit from beyond its reaction range turns on the attacker', () => {
+  const g = lab({ config: { elitesAt: 0, bossAt: 999, portalsAt: 999 } });
+  run(g, 0.1);
+  g.monsters = g.monsters.filter((m) => m.chainId === 5);
+  const el = g.monsters[0], p = g.players[0];
+  p.hero = 4; p.x = el.x - 650; p.y = el.y; // Sol, well outside the 520 aggro radius
+  g.players.slice(1).forEach((q, i) => { q.x = 300 + i * 40; q.y = 1450; });
+  run(g, 1);
+  assert.equal(el.target, -1, 'not noticed before the hit');
+  const aim = () => ({ 0: { fire: true, aim: Math.atan2(el.y - 14 - p.y, el.x - p.x) } });
+  for (let i = 0; i < 90 && el.lastHitBy !== 0; i++) A.step(g, aim(), DT);
+  assert.equal(el.lastHitBy, 0, 'the lance landed');
+  const x0 = el.x;
+  run(g, 0.5, aim);
+  assert.equal(el.target, 0, 'the elite targets its attacker');
+  assert.ok(el.x < x0 || el.state !== 'idle', 'and comes for it');
+});
+
 test('NPC rivals leave chests to people for the first 20 s, then loot them', () => {
   const g = A.create(humans(1), { seed: 4242, secretSeed: 9 });
   let guard = 0;

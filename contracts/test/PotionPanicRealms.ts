@@ -60,7 +60,7 @@ describe("PotionPanicRealms", function () {
   };
 
   describe("roster & joining", () => {
-    it("creates a free realm from a server-signed roster with 1 human + 4 NPC slots", async () => {
+    it("creates a free realm from a server-signed roster with 1 human + 3 NPC slots", async () => {
       const r = await signRoster(w, humans(1));
       const rc = await (await join(w, r, 0, w.players[0])).wait();
       measurements["joinRealm (free, no session)"] = hcu(rc);
@@ -423,7 +423,7 @@ describe("PotionPanicRealms", function () {
       return r;
     }
 
-    it("2 humans + 3 NPCs: verified deposits, activation, encrypted prize winner, claim, season allocation", async () => {
+    it("2 humans + 2 NPCs: verified deposits, activation, encrypted prize winner, claim, season allocation", async () => {
       const r = await fundedRealm(2);
       expect((await w.realms.getRealm(r.realmId)).status).to.eq(1); // Funding
       // gameplay is impossible before funding completes

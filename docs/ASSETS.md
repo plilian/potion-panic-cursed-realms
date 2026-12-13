@@ -112,7 +112,7 @@ shared under the same licence (see the license file next to them). Thank you, Vo
 |---|---|---|---|
 | `ws` | 8.23.2 | WebSocket server (`server/server.cjs`) | MIT |
 | `viem` | 2.38.0 | Sepolia/EVM access in the chain layer (not part of the game client) | MIT |
-| `@zama-fhe/sdk` | 3.9.2 | FHE encryption and decryption in the chain layer (not part of the game client) | See the package |
+| `@zama-fhe/sdk` | 3.9.2 | FHE encryption and decryption in the chain layer (not part of the game client) | BSD-3-Clause-Clear |
 
 The game client (`web/`) has no runtime dependencies. The chain integration files
 (`web/verified.js`, `server/chain-hooks.cjs`, `server/chain-bridge.mjs`, `contracts/`, `chain/`) are

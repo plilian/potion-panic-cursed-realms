@@ -40,7 +40,7 @@ This was a reachability check from our machine, before any deployment.
 | `sdk.encrypt` (euint8, Node relayer, cold start including the public key fetch) | 19.8 s, 230-byte input proof |
 
 ## 3. Live Sepolia round (2026-12-12, from [`sepolia-e2e.json`](sepolia-e2e.json))
-`chain/e2e-sepolia.mjs` played one funded realm with 2 human wallets and 2 NPC seats through every
+`chain/e2e-sepolia.mjs` ran one funded realm with 2 test wallets and 2 NPC seats through every
 on-chain step, against the deployed contracts (Realms `0x37387976413BB555a709e650403F2d2D9cbEb259`) and
 the real Zama relayer and KMS. Realm `0x36fdc2537411f3002b7cff3373d0d34ac955487c1ab79c42eec53e9006a60f95`,
 started 2026-12-12T17:12:05Z, finished 2026-12-12T17:23:29Z, about 11 minutes; the first faucet mint
@@ -106,8 +106,12 @@ match would be about 0.010 ETH, at 5 gwei about 0.052 ETH. When we checked on 20
 the Sepolia gas price was around 0.000004 to 0.000013 gwei, which makes all of this negligible; we did not
 record the price during this run.
 
-**Mock vs Sepolia gas.** Sepolia gas is 2 to 3 times the mock figure in §1 (`finalize` 1.51 M vs
-3.65 M, `claimPrize` 0.36 M vs 1.07 M, `publishResults` 1.19 M vs 2.52 M). The real FHEVM host contracts on Sepolia (ACL, input verification, coprocessor events)
+**Mock vs Sepolia gas.** Sepolia gas is 2 to 5 times the mock figure in §1: `publishResults` 2.1 times
+(1.19 M vs 2.52 M), `finalize` 2.4 times (1.51 M vs 3.65 M), `openChest` 2.7 to 3.2 times, `castHex` on
+an elite 2.9 times, `claimPrize` 3.0 times (0.36 M vs 1.07 M) and a funded `joinRealm` 4 to 5 times
+(0.55 M vs 2.19 M and 2.74 M; the Sepolia joins also registered and funded a session key, the mock join
+did not). The Warden flasks are not comparable: the mock row is a later flask, while the Sepolia one was
+the first and also drew the Warden's hidden profile. The real FHEVM host contracts on Sepolia (ACL, input verification, coprocessor events)
 charge more gas per FHE operation than the mock does. Use §1 to compare code paths and HCU, and this
 section for real costs.
 

@@ -1,1 +1,1 @@
-import "./adapter-D8Xs-rOA.js";
+import "./adapter-DClLkEQ0.js";

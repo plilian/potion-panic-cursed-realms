@@ -24,6 +24,12 @@
     get(k, d) { try { const v = localStorage.getItem('pp_' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem('pp_' + k, JSON.stringify(v)); } catch (e) { /* private mode */ } },
   };
+  /** sessionStorage can throw too (blocked storage, sandboxed frames): never let it break the page. */
+  const tabStore = {
+    get(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { sessionStorage.setItem(k, v); } catch (e) { /* blocked */ } },
+    del(k) { try { sessionStorage.removeItem(k); } catch (e) { /* blocked */ } },
+  };
   const settings = Object.assign({ master: 0.8, music: 0.5, sfx: 0.8, shake: true, fps: false, hints: true, auto: true, reduced: matchMedia('(prefers-reduced-motion: reduce)').matches, name: '', hero: 0 }, store.get('settings', {}));
   const profile = Object.assign({ matches: 0, extractions: 0, wins: 0, kills: 0, chests: 0, bestLoot: 0, crits: 0, wards: 0, bosses: 0, elites: 0, heroes: {}, achievements: {}, daily: {} }, store.get('profile', {}));
   const saveSettings = () => store.set('settings', settings);
@@ -144,7 +150,8 @@
     document.querySelectorAll('[data-open]').forEach((b) => (b.onclick = () => openModal(b.dataset.open)));
     $('accountStrip').onclick = () => openModal('profile');
     document.querySelectorAll('.modal [data-close]').forEach((b) => (b.onclick = () => closeModals()));
-    document.querySelectorAll('.modal').forEach((m) => m.addEventListener('pointerdown', (e) => { if (e.target === m) closeModals(); }));
+    // the wallet guide holds the only Try again, so a stray tap beside it must not close it (it has its own Hide)
+    document.querySelectorAll('.modal:not(#walletGuide)').forEach((m) => m.addEventListener('pointerdown', (e) => { if (e.target === m) closeModals(); }));
     // settings
     document.querySelectorAll('[data-vol]').forEach((inp) => {
       inp.value = Math.round(settings[inp.dataset.vol] * 100);
@@ -245,17 +252,37 @@
     setBind('mouse' + e.button);
   }, true);
   addEventListener('contextmenu', (e) => { if (rebinding || e.target.closest('#ctlList')) e.preventDefault(); }, true);
+  let modalReturn = null; // where keyboard focus goes back to when the open modal closes
   function openModal(name) {
+    const back = modalReturn || (document.activeElement && document.activeElement !== document.body ? document.activeElement : null);
     closeModals();
+    modalReturn = back;
     if (name === 'profile') renderProfile();
     if (name === 'proof') renderProof();
     if (name === 'help') { renderBriefs(); renderHelpKeys(); }
-    if (name === 'settings') renderControls();
+    if (name === 'settings') { renderControls(); $('leaveMatch').hidden = !(scene === 'play' && !camp.on); }
     refreshKeyLabels();
-    $('modal-' + name).hidden = false;
+    const m = $('modal-' + name);
+    m.hidden = false;
+    try { m.focus({ preventScroll: true }); } catch (e) { /* old browser */ }
     Sound.play('ui');
   }
-  function closeModals() { rebinding = null; document.querySelectorAll('.modal').forEach((m) => (m.hidden = true)); }
+  /** Closes every modal except the wallet guide, which only its own Hide button (or Escape) closes. */
+  function closeModals() {
+    rebinding = null;
+    const open = [...document.querySelectorAll('.modal:not(#walletGuide)')].filter((m) => !m.hidden);
+    open.forEach((m) => (m.hidden = true));
+    if (open.some((m) => m.contains(document.activeElement))) document.activeElement.blur(); // never leave game keys typing into a hidden field
+    const back = modalReturn; modalReturn = null;
+    if (open.length && back && back.isConnected && back.getClientRects().length) { try { back.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
+  }
+  /** Escape closes the top open modal; with none open during play it opens Settings. */
+  addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || rebinding) return; // while rebinding, Escape only cancels the rebind
+    const open = [...document.querySelectorAll('.modal')].filter((m) => !m.hidden).pop();
+    if (open) { e.preventDefault(); if (open.id === 'walletGuide') hideWalletGuide(); else closeModals(); return; }
+    if (scene === 'play' && !typing()) { e.preventDefault(); openModal('settings'); }
+  });
 
   // ------------------------------------------------------ daily challenge --
   const DAILIES = [
@@ -434,6 +461,7 @@
       <div class="pf-ratio" title="How your matches ended"><i class="w" style="width:${w}%"></i><i class="e" style="width:${e}%"></i><i class="l"></i></div>
       <div class="pf-legend"><span class="w">Champion ${rate(m.wins)}%</span><span class="e">Escaped ${rate(Math.max(0, m.escapes - m.wins))}%</span><span class="l">Fell or got lost ${rate(m.matches - m.escapes)}%</span></div>
       ${m.wallet ? `<div class="res-h">Prizes</div><div id="accPrizeList" class="pf-prizes"><p class="muted small">${m.history.some((h) => h.realmId) ? 'Reading your realms from the contract…' : 'No Prize Matches yet. The winner takes 80% of the pool, paid in test tokens on Sepolia.'}</p></div>` : ''}
+      ${PV && PV.enabled() ? '<div class="res-h">Seasons</div><div id="pfSeasons" class="pf-seasons"><p class="muted small">Reading the seasons from Sepolia…</p></div>' : ''}
       <div class="res-h">Wizards</div>
       <div class="pf-heroes">${heroesHtml}</div>
       ${m.wallet ? `<div class="res-h">Recent matches</div>${hist ? `<ol class="standings-list pf-history">${hist}</ol>` : '<p class="muted small" style="text-align:center">No matches on this wallet yet. Play one and it shows up here.</p>'}` : ''}
@@ -456,13 +484,116 @@
     const cp = $('pfCopy');
     if (cp) cp.onclick = () => { navigator.clipboard && navigator.clipboard.writeText(addr).then(() => { cp.textContent = 'Copied'; setTimeout(() => (cp.textContent = 'Copy'), 1400); }); };
     const lo = $('pfLogout');
-    if (lo) lo.onclick = () => { PV.signOut(); account = null; accountChanged(); renderLocalProfile(); toast('Signed out. Your record stays with your wallet.', 2600); };
+    // the match server ties the wallet to the socket's session too: drop both, the next connection starts fresh
+    if (lo) lo.onclick = () => { PV.signOut(); dropServerSession(); account = null; accountChanged(); renderLocalProfile(); toast('Signed out. Your record stays with your wallet.', 2600); };
     const li = $('pfLogin');
     if (li) li.onclick = async () => {
       li.disabled = true; li.textContent = 'Check your wallet…';
       try { await connect(); await PV.connect(); } catch (e) { /* the wallet panel shows the error */ }
       if (await fetchAccount()) renderAccountProfile(account); else { li.disabled = false; li.textContent = 'Connect wallet'; }
     };
+    loadPfSeasons();
+  }
+
+  // ---- seasons, read straight from the season contract on Sepolia ----
+  // Season points are encrypted, so while a season runs nobody (not even this server) can rank players.
+  // When it ends, the contract compares everyone's points under encryption and only the top 3 are decrypted.
+  // So the block shows exactly that: three sealed places, your own line, and last season's revealed top 3.
+  const SEASON_SPLIT = ['50%', '30%', '20%'];
+  const seasonNames = {}; // lower-case address -> username (public: names are shown in every match)
+  let pfSeasonData = null, seasonErr = '';
+  const tok = (v) => (Number(v) / 1e6).toLocaleString(undefined, { maximumFractionDigits: 2 });
+  const leftText = (sec) => {
+    sec = Math.max(0, Math.floor(sec));
+    const d = Math.floor(sec / 86400), hh = Math.floor((sec % 86400) / 3600), mm = Math.floor((sec % 3600) / 60);
+    return d ? `${d}d ${hh}h` : hh ? `${hh}h ${mm}m` : `${mm}m`;
+  };
+  const dayText = (t) => new Date(t * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  async function loadPfSeasons(refresh) {
+    if (!$('pfSeasons') || !PV || !PV.seasons) return;
+    seasonErr = '';
+    PV.onSeasons((d) => { pfSeasonData = d; namesThenDraw(); });
+    const d = await PV.seasons(refresh);
+    if (!$('pfSeasons')) return;
+    if (!d) { $('pfSeasons').innerHTML = '<p class="muted small">The seasons could not be read from Sepolia right now. Try again in a moment.</p>'; return; }
+    pfSeasonData = d;
+    namesThenDraw();
+  }
+  async function namesThenDraw() {
+    const d = pfSeasonData;
+    const want = [];
+    for (const k of ['weekly', 'monthly']) {
+      const p = d && d[k] && d[k].prev;
+      if (p && p.published) for (const w of p.winners) if (!/^0x0+$/.test(w) && !(w.toLowerCase() in seasonNames)) want.push(w);
+    }
+    if (want.length) {
+      try {
+        const r = await fetch('/api/names?a=' + want.join(','));
+        const got = r.ok ? await r.json() : {};
+        for (const w of want) seasonNames[w.toLowerCase()] = got[w.toLowerCase()] || '';
+      } catch (e) { /* addresses are shown instead */ }
+    }
+    drawPfSeasons();
+  }
+  function seasonCard(s, rules, me) {
+    const now = Date.now() / 1000;
+    const weekly = s.kind === 0, period = weekly ? 'week' : 'month';
+    const isMe = (a) => me && a.toLowerCase() === me.toLowerCase();
+    const who = (a) => (isMe(a) ? 'You' : seasonNames[a.toLowerCase()] ? escapeHtml(seasonNames[a.toLowerCase()]) : shortAddr(a));
+    const sealed = SEASON_SPLIT.map((pct, i) => `<li class="sealed"><span class="pos">${i + 1}</span><b>Sealed</b><em>${pct}</em></li>`).join('');
+    let you;
+    if (!s.mine) you = `<li class="me"><span class="pos">You</span><small>Connect your wallet to see your season.</small></li>`;
+    else {
+      const n = s.mine.matches, need = Math.max(0, rules.minMatches - n);
+      const pts = s.myPoints != null ? `<b class="pts">${s.myPoints} points</b>`
+        : n ? `<button class="link" type="button" data-sact="seasonPoints" data-kind="${s.kind}">reveal my points</button>` : '';
+      you = `<li class="me"><span class="pos">You</span><b>${n} Prize Match${n === 1 ? '' : 'es'}</b><small>${need ? `${need} more to be ranked` : 'in the ranking'}${pts ? ' · ' + pts : ''}</small></li>`;
+    }
+    let last = '';
+    const p = s.prev;
+    if (p && p.pool > 0n) {
+      if (p.published) {
+        const ws = p.winners.map((w, i) => ({ w, r: p.rewards[i], i })).filter((x) => !/^0x0+$/.test(x.w));
+        last = ws.length
+          ? `<div class="pf-last"><small>Last ${period}'s top 3</small><ol>${ws.map((x) => `<li class="${isMe(x.w) ? 'mine' : ''}"><span class="pos">${x.i + 1}</span><b>${who(x.w)}</b><em>${tok(x.r)}</em></li>`).join('')}</ol></div>`
+          : `<p class="pf-last muted small">Nobody played enough Prize Matches last ${period}, so its pool moved into this season.</p>`;
+        if (p.myClaim === 'ready') last += `<button class="primary pf-btn" type="button" data-sact="claimSeason" data-kind="${s.kind}" data-id="${p.id}">Claim ${tok(p.myReward)} cUSDTMock · by ${dayText(p.claimBy)}</button>`;
+        else if (p.myClaim === 'claimed') last += `<p class="muted small">You claimed your ${tok(p.myReward)} cUSDTMock.</p>`;
+        else if (p.myClaim === 'expired') last += `<p class="muted small">The claim window for your reward closed on ${dayText(p.claimBy)}.</p>`;
+      } else if (p.rankingDone) {
+        last = `<div class="pf-last"><small>Last ${period}'s top 3 has been picked under encryption.</small>${me ? `<button class="ghost pf-btn" type="button" data-sact="publishSeason" data-kind="${s.kind}" data-id="${p.id}">Reveal the winners</button>` : ''}</div>`;
+      } else if (now >= p.rankFrom) {
+        last = `<div class="pf-last"><small>Last ${period} has ended. Anyone can start the encrypted ranking.</small>${me ? `<button class="ghost pf-btn" type="button" data-sact="rank" data-kind="${s.kind}" data-id="${p.id}">Rank it</button>` : ''}</div>`;
+      } else last = `<p class="pf-last muted small">Last ${period}'s top 3 can be picked from ${dayText(p.rankFrom)}.</p>`;
+    }
+    return `<div class="pf-season">
+      <div class="pf-season-head"><b>${weekly ? 'Weekly' : 'Monthly'} season</b><span>ends in ${leftText(s.end - now)}</span></div>
+      <small class="pf-season-sub">Pool ${tok(s.pool)} cUSDTMock · ${s.participants} wizard${s.participants === 1 ? '' : 's'}</small>
+      <ol class="pf-top3">${sealed}${you}</ol>
+      ${last}
+    </div>`;
+  }
+  function drawPfSeasons() {
+    const box = $('pfSeasons'), d = pfSeasonData;
+    if (!box || !d || !d.weekly || !d.monthly) return;
+    const me = PV.account ? PV.account() : null;
+    const busy = PV.busyLabel ? PV.busyLabel() : '', err = seasonErr;
+    box.innerHTML = `<div class="pf-season-grid">${seasonCard(d.weekly, d.rules, me)}${seasonCard(d.monthly, d.rules, me)}</div>
+      ${busy ? `<p class="muted small pf-season-busy">${escapeHtml(busy)}…</p>` : err ? `<p class="name-msg bad">${escapeHtml(err)}</p>` : ''}
+      <p class="muted pf-note">Only Prize Matches count, and you need ${d.rules.minMatches} in a season to be ranked. Points stay encrypted on Sepolia,
+      so nobody can see the standings while a season runs, not even us. When it ends, the contract compares everyone's points without
+      decrypting them and reveals only the top 3, who share the pool 50 / 30 / 20 %. Your profile and match history are never reset.</p>`;
+    box.querySelectorAll('[data-sact]').forEach((b) => {
+      b.disabled = !!busy;
+      b.onclick = async () => {
+        b.disabled = true;
+        const before = PV.lastError(); // only an error from this action belongs here
+        await PV.seasonAction(b.dataset.sact, Number(b.dataset.kind), b.dataset.id);
+        const after = PV.lastError();
+        seasonErr = after && after !== before ? after : '';
+        drawPfSeasons();
+      };
+    });
   }
   // Achievement badges. A painted badge named ach-<id> in the art manifest replaces the stand-in icon.
   const ACH_ART = { firstEscape: 'fx-portalRing', champion: 'ban-victory', wardbreaker: 'icon-radiantShield', wardenfall: 'boss', critical: 'icon-flaskArcane',
@@ -518,6 +649,9 @@
 
   // ========================================================== SCENES ==
   function setScene(s) {
+    // the menu backdrop and the queue flythrough draw a different world than the match: start the
+    // renderer's per-entity memory (motion, corpses, afterimages) fresh when switching to them
+    if (s !== scene && (s === 'menu' || s === 'queue')) Art.reset();
     scene = s;
     $('menu').hidden = s !== 'menu';
     if (s !== 'play' && camp.on) stopCamp();
@@ -528,15 +662,19 @@
     $('touch').hidden = !(isTouch && s === 'play');
     clearInput();
     emit('scene', s);
-    if (s === 'menu') { renderDaily(); Sound.setIntensity(0); }
+    if (s === 'menu') { renderDaily(); Sound.setIntensity(0); if (wg.err) { wg.err = ''; wg.at = -1; hideWalletGuide(); } } // a failed join has nothing to retry here
+    syncQueueJoin();
   }
 
   function resetMatchState() {
+    Art.reset(); // nothing from the menu demo or the last match carries into this one
     snaps = []; view = null; lastEventId = 0; pred = null;
     selElement = A.HEROES[hero].element;
     Object.assign(matchStats, { crits: 0, wards: 0, chests: 0, kills: 0, elites: 0, boss: false, flasks: 0, minHp: 999, casts: 0, dashes: 0, moved: 0, lootExplained: false });
     matchXpNow = 0; $('xpNow').textContent = '0'; document.querySelectorAll('.xp-pop').forEach((x) => x.remove());
     hintStep = 0; hintShownAt = 0; resetTips();
+    hintsTrained = store.get('trained', false); hintExtractSeen = store.get('hintExtract', false); // read once per match, not every frame
+    flaskThrows.length = 0;
     streak.kills = []; streak.hexOk = []; streak.firstBlood = false; streak.life = 0; streak.unstoppable = false; cine = null;
     $('feed').innerHTML = '';
     hudCache.clear();
@@ -621,40 +759,94 @@
   }
 
   // ============================================================ NETWORK ==
-  const net = { ws: null, token: sessionStorage.getItem('pp_token') || null, want: false, retry: 0, pingAt: 0, rtt: 0, queuedMode: null, code: null, lastSend: 0 };
+  const net = { ws: null, token: tabStore.get('pp_token') || null, want: false, retry: 0, retryT: 0, connecting: null, pingAt: 0, rtt: 0, queuedMode: null, code: null, lastSend: 0, lastQueue: null, requeueT: 0 };
   function wsUrl() { return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws'; }
+  /** Waiting in an online queue (the camp runs meanwhile). */
+  const queuedOnline = () => camp.on && camp.queue && !!net.queuedMode && net.queuedMode !== 'practice';
+  /** Should a dropped socket be reopened? Only while an online queue or match is on screen. */
+  const wantsLink = () => net.want && scene === 'play' && !!net.queuedMode && net.queuedMode !== 'practice';
   function connect() {
-    return new Promise((resolve, reject) => {
-      if (net.ws && net.ws.readyState === 1) return resolve();
+    if (net.ws && net.ws.readyState === 1 && !net.connecting) return Promise.resolve();
+    if (net.connecting) return net.connecting; // a socket is already opening: share its result
+    clearTimeout(net.retryT);
+    const p = new Promise((resolve, reject) => {
       if (location.protocol === 'file:') return reject(new Error('Online play needs the match server (npm start).'));
       let ws;
-      try { ws = new WebSocket(wsUrl()); } catch (e) { return reject(e); }
+      try { ws = new WebSocket(wsUrl()); } catch (e) { reject(e); scheduleReconnect(); return; }
       net.ws = ws; net.want = true;
       let opened = false;
-      ws.onopen = () => { opened = true; net.retry = 0; ws.send(JSON.stringify({ t: 'hello', resume: net.token })); };
+      ws.onopen = () => { opened = true; ws.send(JSON.stringify({ t: 'hello', resume: net.token })); };
       ws.onmessage = (e) => {
         let m; try { m = JSON.parse(e.data); } catch (err) { return; }
-        if (m.t === 'welcome') { net.token = m.token; sessionStorage.setItem('pp_token', m.token); if (PV) PV.resendAuth(); resolve(); }
+        if (m.t === 'welcome') { onWelcome(m); resolve(); }
         onServer(m);
       };
       ws.onclose = (e) => {
-        if (net.ws !== ws) return;
+        if (net.ws !== ws) { reject(new Error('Connection closed')); return; } // replaced or signed out
         net.ws = null;
-        if (!opened) { reject(new Error('Match server unavailable')); return; }
-        if (e.code === 4000) { toast('This match was opened in another tab.'); net.want = false; return; }
-        if (net.want && (scene === 'play' || scene === 'queue')) {
-          const delay = Math.min(4000, 400 * 2 ** net.retry++);
-          $('netInfo').textContent = 'RECONNECTING…';
-          setTimeout(() => { if (net.want) connect().catch(() => {}); }, delay);
-        }
+        if (opened && e.code === 4000) { toast('This match was opened in another tab.'); net.want = false; reject(new Error('Opened in another tab')); return; }
+        reject(new Error('Match server unavailable'));
+        scheduleReconnect();
       };
       ws.onerror = () => {};
     });
+    net.connecting = p;
+    const done = () => { if (net.connecting === p) net.connecting = null; };
+    p.then(done, done);
+    return p;
+  }
+  /** Reopen a dropped socket with growing pauses (capped at 30 s), for as long as the queue or match is on screen. */
+  function scheduleReconnect() {
+    clearTimeout(net.retryT);
+    if (!wantsLink()) return;
+    const delay = Math.min(30000, 500 * 2 ** Math.min(net.retry++, 6)) + Math.random() * 400;
+    setText('netInfo', 'RECONNECTING…');
+    net.retryT = setTimeout(() => {
+      if (!wantsLink() || net.ws) return;
+      connect().catch(() => { /* onclose schedules the next try */ });
+    }, delay);
+  }
+  function onWelcome(m) {
+    net.token = m.token; tabStore.set('pp_token', m.token);
+    net.retry = 0;
+    // a resumed session may be handed straight back into its running match (e.g. after a page reload): accept that
+    // 'start' / 'room' for a moment even though this page has not queued anything yet
+    net.resumeUntil = m.resumed ? Date.now() + 4000 : 0;
+    if (PV) PV.resendAuth();
+    if (!m.resumed && scene === 'play' && !local && !camp.on && net.queuedMode && net.queuedMode !== 'practice') {
+      // the server no longer knows this session (it restarted or we were away too long): the match is gone
+      net.queuedMode = null; queueDeadline = 0;
+      if (PV) PV.reset();
+      setScene('menu');
+      toast('The connection was lost for too long and the match could not be resumed.', 5000);
+      return;
+    }
+    if (queuedOnline()) {
+      // a dropped socket also drops us from a forming room: if the server does not send the room back, queue again
+      clearTimeout(net.requeueT);
+      net.requeueT = setTimeout(() => {
+        net.requeueT = 0;
+        if (!queuedOnline() || !net.lastQueue) return;
+        // a verified or prize queue gets a new realm: leave the old one properly first (sweep, keep a refund claimable)
+        if (PV && (net.lastQueue.mode === 'prize' || net.lastQueue.verified)) PV.abandon();
+        send(net.lastQueue);
+      }, 1000);
+    }
   }
   function send(m) { if (net.ws && net.ws.readyState === 1) { net.ws.send(JSON.stringify(m)); return true; } return false; }
   function leaveNetwork() {
     if (net.ws) { send({ t: 'leave' }); }
-    net.queuedMode = null;
+    net.queuedMode = null; queueDeadline = 0;
+    clearTimeout(net.requeueT); net.requeueT = 0;
+  }
+  /** Log out: close the socket and forget its session, so the next connection starts unauthenticated. */
+  function dropServerSession() {
+    clearTimeout(net.retryT); clearTimeout(net.requeueT); net.requeueT = 0;
+    net.want = false; net.queuedMode = null;
+    const ws = net.ws;
+    net.ws = null; net.connecting = null;
+    if (ws) { try { if (ws.readyState === 1) ws.send(JSON.stringify({ t: 'leave' })); ws.close(1000, 'signed out'); } catch (e) { /* already closed */ } }
+    net.token = null; tabStore.del('pp_token');
   }
   async function queueOnline(mode, code, extra) {
     if (local) { clearInterval(localTimer); local = null; }
@@ -666,15 +858,17 @@
     }
     matchMode = mode === 'private' ? 'friends' : mode === 'solo' && extra && extra.verified ? 'verifiedSolo' : mode;
     net.queuedMode = mode; net.code = code || null;
-    send(Object.assign({ t: 'queue', mode, hero, name: playerName(), code, played: profile.matches }, extra || {}));
+    net.lastQueue = Object.assign({ t: 'queue', mode, hero, name: playerName(), code, played: profile.matches }, extra || {}); // sent again after a reconnect
+    send(net.lastQueue);
     if (mode !== 'solo') showQueue(mode, code);
     else setStatus('Opening your verified realm…');
   }
   // Verified modes need the chain layer configured on this server and a signed-in Sepolia wallet.
   let authWaiter = null;
   function waitForAuth(ms) {
+    if (authWaiter) authWaiter(false); // only one sign-in is awaited at a time
     return new Promise((resolve) => {
-      const done = (ok) => { clearTimeout(timer); authWaiter = null; resolve(ok); };
+      const done = (ok) => { clearTimeout(timer); if (authWaiter === done) authWaiter = null; resolve(ok); };
       const timer = setTimeout(() => done(false), ms);
       authWaiter = done;
     });
@@ -723,7 +917,9 @@
     if (wg.err) { now = esc(wg.err); cls = 'bad'; }
     else if (wg.done >= WG.length - 1) { now = 'Verified on Sepolia. All set, have fun!' + txLink(wg.hash); cls = 'good'; }
     else if (wg.at === 2) {
-      if (wg.stage === 'wallet') now = (/operator/i.test(wg.kind) ? 'Your wallet is asking you to let the realm take exactly the entry (first time only).' : 'Your wallet is asking you to confirm the join.') + (late ? NO_WINDOW : ' Check the wallet window.');
+      // a new session key was made after the first join attempt: say why the wallet asks again, calmly
+      if (wg.note && (!wg.stage || wg.stage === 'wallet')) now = esc(wg.note) + (late ? NO_WINDOW : '');
+      else if (wg.stage === 'wallet') now = (/operator/i.test(wg.kind) ? 'Your wallet is asking you to let the realm take exactly the entry (first time only).' : 'Your wallet is asking you to confirm the join.') + (late ? NO_WINDOW : ' Check the wallet window.');
       else if (wg.stage === 'sent') now = (/operator/i.test(wg.kind) ? 'Approval sent. Waiting for Sepolia to confirm it, then your wallet asks for the join.' : 'Sent. Waiting for Sepolia to confirm it, usually 10 to 20 seconds.') + txLink(wg.hash);
       else if (wg.stage === 'confirmed') now = 'Confirmed on Sepolia.' + txLink(wg.hash);
       else now = 'Getting the transaction ready…';
@@ -733,18 +929,34 @@
     $('wgRetry').hidden = !(wg.err && wg.at === 2);
     clearTimeout(wg.hintT);
     if (!late && !wg.err && wg.at >= 0) wg.hintT = setTimeout(renderWalletGuide, 8100 - (Date.now() - wg.since));
+    syncQueueJoin();
+  }
+  /** The guide holds the only Try again. Hidden with a failed join, the queue card offers the same retry. */
+  function syncQueueJoin() {
+    const b = $('queueJoin'); if (!b) return;
+    const verifiedQueue = queuedOnline() && (matchMode === 'verifiedSolo' || net.queuedMode === 'prize');
+    // after a failed join with the guide hidden, or a prize card closed before joining
+    const pending = PV && PV.pendingJoin && PV.pendingJoin();
+    b.hidden = !(verifiedQueue && ((wg.err && wg.at === 2 && $('walletGuide').hidden) || pending));
+  }
+  function hideWalletGuide() {
+    clearTimeout(wg.closeT);
+    const box = $('walletGuide');
+    if (box.contains(document.activeElement)) document.activeElement.blur(); // game keys go back to the game
+    box.hidden = true; syncQueueJoin();
   }
   function walletStep(name, d = {}) {
     clearTimeout(wg.closeT);
     const box = $('walletGuide');
-    const fresh = { err: '', stage: '', kind: '', hash: '', since: Date.now() };
+    const fresh = { err: '', note: '', stage: '', kind: '', hash: '', since: Date.now() };
     if (name === 'show') box.hidden = false;
     else if (name === 'stage') Object.assign(wg, { stage: d.stage, kind: d.kind || '', hash: d.hash || '', since: Date.now() });
     else if (name === 'connect') { Object.assign(wg, fresh, { at: 0, done: -1 }); box.hidden = false; }
     else if (name === 'sign') { Object.assign(wg, fresh, { at: 1, done: 0 }); box.hidden = false; }
     else if (name === 'signed') { Object.assign(wg, fresh, { at: 2, done: 1 }); }
     else if (name === 'join') { Object.assign(wg, fresh, { at: 2, done: 1, d }); box.hidden = false; }
-    else if (name === 'joined') { Object.assign(wg, { at: -1, done: 2, err: '', hash: d.hash || wg.hash }); wg.closeT = setTimeout(() => (box.hidden = true), 4000); }
+    else if (name === 'joined') { Object.assign(wg, { at: -1, done: 2, err: '', hash: d.hash || wg.hash }); wg.closeT = setTimeout(hideWalletGuide, 4000); }
+    else if (name === 'failed' && d.retrying) { Object.assign(wg, { err: '', note: d.error || '', stage: '', since: Date.now() }); box.hidden = false; }
     else if (name === 'failed') {
       const e = d.error || 'The wallet request did not go through.';
       wg.err = /reject|denied|cancel/i.test(e) ? `You declined it in the wallet, so nothing was sent. ${wg.at === 2 ? 'Press Try again when you are ready.' : 'Press Verified Match again when you are ready.'}` : e;
@@ -753,10 +965,21 @@
     renderWalletGuide();
   }
   if (PV && PV.onWalletStep) PV.onWalletStep(walletStep);
-  $('wgHide').onclick = () => ($('walletGuide').hidden = true);
-  $('wgRetry').onclick = () => { if (PV && PV.retryJoin) PV.retryJoin(); };
+  $('wgHide').onclick = hideWalletGuide;
+  const retryJoin = () => { if (PV && PV.retryJoin) PV.retryJoin(); };
+  $('wgRetry').onclick = retryJoin;
+  $('queueJoin').onclick = () => { audioInit(); retryJoin(); };
 
-  async function ensureVerifiedWallet() {
+  /** One wallet check at a time: a second press gets the same answer, and both verified buttons wait. */
+  let walletCheck = null;
+  function ensureVerifiedWallet() {
+    if (walletCheck) return walletCheck;
+    const btns = [$('modeVerifiedSolo'), $('modePrize')];
+    btns.forEach((b) => { if (b) b.disabled = true; });
+    walletCheck = checkVerifiedWallet().finally(() => { walletCheck = null; btns.forEach((b) => { if (b) b.disabled = false; }); });
+    return walletCheck;
+  }
+  async function checkVerifiedWallet() {
     if (typeof window.Game.prizeHandler === 'function') return 'handled';
     if (!PV || !PV.enabled()) {
       toast('Verified mode is not configured on this server. Practice, Quick Play and Friends still work.', 5000);
@@ -797,6 +1020,7 @@
     $('inviteBox').hidden = mode !== 'private';
     $('hostStart').hidden = true;
     renderSlots([], null);
+    syncQueueJoin();
   }
   /** Queue seats: people first, then any NPC rival that has actually joined; every other seat is still
    *  searching (someone may still join, so it never says NPC before one arrives). */
@@ -828,20 +1052,26 @@
       if (PV) PV.handle(m); return;
     }
     if (m.t === 'auth' && authWaiter) authWaiter(!!m.ok);
+    const waitingOnline = (!!net.queuedMode && net.queuedMode !== 'practice') || Date.now() < (net.resumeUntil || 0);
+    if ((m.t === 'room' || m.t === 'start') && waitingOnline) { clearTimeout(net.requeueT); net.requeueT = 0; }
     switch (m.t) {
       case 'room':
+        if (!waitingOnline) break; // the player cancelled: a late room update must not reopen the queue
+        if (!net.queuedMode) { net.queuedMode = m.mode; net.code = m.code || null; } // resumed into a forming room after a reload
         if (scene !== 'queue' && scene !== 'play') showQueue(m.mode, m.code);
         renderSlots(m.humans, m.deadline);
         queueDeadline = m.deadline; queueHumans = m.humans.length;
         if (m.code) {
           $('inviteCode').textContent = m.code;
           $('inviteBox').hidden = false;
-          const me = m.humans.find((x) => x.host);
-          $('hostStart').hidden = !(m.mode === 'private' && me && m.humans.indexOf(me) === 0 && isHost(m));
+          $('hostStart').hidden = !(m.mode === 'private' && amRoomHost(m));
         }
         if (m.state === 'funding') { $('queueTitle').textContent = matchMode === 'verifiedSolo' ? 'Waiting for your join on Sepolia…' : 'Confirming deposits on Sepolia…'; if (matchMode !== 'verifiedSolo') setQueueStage(2); }
         break;
       case 'start':
+        if (!waitingOnline) break; // a start racing a Cancel
+        if (!net.queuedMode) net.queuedMode = m.mode; // resumed into a running match: this page is online again
+        net.resumeUntil = 0;
         slot = m.slot; engineMode = m.engineMode;
         if (!(m.mode === 'solo' && matchMode === 'verifiedSolo')) matchMode = m.mode === 'private' ? 'friends' : m.mode;
         if (scene !== 'play' || camp.on) { stopCamp(); resetMatchState(); enterPlay(); emit('matchStart', { mode: m.mode, engineMode, slot, room: m.room }); }
@@ -850,13 +1080,32 @@
         break;
       case 'snap': pushSnap(m.s); break;
       case 'end': setTimeout(() => showResults(m.report), 1500); emit('matchEnd', m.report); if (PV) PV.matchEnded(); break;
-      case 'cancelled': if (PV && PV.abandon) PV.abandon(); toast(m.reason || 'Match cancelled.', 5000); setScene('menu'); setStatus(m.reason || ''); break;
-      case 'error': toast(m.error, 5000); if (scene === 'queue') { setScene('menu'); setStatus(m.error); } break;
+      case 'cancelled': if (PV && PV.abandon) PV.abandon(); net.queuedMode = null; queueDeadline = 0; toast(m.reason || 'Match cancelled.', 5000); setScene('menu'); setStatus(m.reason || ''); break;
+      case 'error':
+        toast(m.error, 5000);
+        // a refused queue (bad invite code, full servers...): back to the menu, whether the camp was already up
+        // (queue camp) or not yet (a verified realm opens from the menu)
+        // (never while a match is running here: "finish your current match first" must not abandon it)
+        if (waitingOnline && !(scene === 'play' && !camp.on && view) && (queuedOnline() || scene === 'menu')) {
+          if (PV && PV.abandon) PV.abandon();
+          leaveNetwork(); setScene('menu'); setStatus('');
+        }
+        break;
       case 'pong': net.rtt = performance.now() - m.c; break;
       case 'left': break;
     }
   }
   function isHost(m) { return m.humans.length && m.humans[0].host && net.queuedMode === 'private' && !net.code; }
+  /** Private rooms: Start belongs to whoever hosts now. The server names our own seat in `you`; older servers
+   *  do not, so fall back to "I created this room". */
+  function amRoomHost(m) {
+    if (typeof m.you === 'number') {
+      const me = m.humans.find((x) => x.slot === m.you) || m.humans[m.you];
+      return !!(me && me.host);
+    }
+    const first = m.humans.find((x) => x.host);
+    return !!(first && m.humans.indexOf(first) === 0 && isHost(m));
+  }
   $('hostStart').onclick = () => send({ t: 'start' });
   $('queueCancel').onclick = () => { if (PV && PV.abandon) PV.abandon(); leaveNetwork(); setScene('menu'); setStatus(''); };
   $('copyInvite').onclick = () => {
@@ -864,7 +1113,8 @@
     (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => toast('Invite link copied.'), () => toast(url, 6000));
   };
   setInterval(() => {
-    if (camp.on && camp.queue && queueDeadline && net.queuedMode !== 'private') {
+    // online queues only: the Practice queue keeps its own clock in updateCamp
+    if (queuedOnline() && queueDeadline && net.queuedMode !== 'private') {
       const s = Math.max(0, Math.ceil((queueDeadline - Date.now()) / 1000));
       if (matchMode === 'verifiedSolo') { if (s > 0) $('queueTitle').textContent = `Warming up · ${fmtTime(s)}`; else if (!/Sepolia/.test($('queueTitle').textContent)) $('queueTitle').textContent = 'Waiting for your join on Sepolia…'; }
       else if (net.queuedMode !== 'prize') { $('queueTitle').textContent = s > 0 ? `In queue · ${fmtTime(s)} · ${queueHumans}/${A.SLOTS} players` : 'Opening the realm…'; if (s <= 0) setQueueStage(1); }
@@ -904,6 +1154,7 @@
    *  match starts when training ends; neither: the free camp from the menu. */
   function startCamp(opts = {}) {
     if (!opts.queue) leaveNetwork();
+    queueDeadline = 0; // an online queue sets its own deadline when the server's room message arrives
     const queueMode = matchMode;
     matchMode = opts.queue ? queueMode : 'camp'; engineMode = 'practice'; slot = 0;
     resetMatchState();
@@ -1200,7 +1451,7 @@
           if (e.rare) { Sound.play('rare'); feed('Rare relic found!', '#ffd76a'); callout('RARE RELIC!', `+${e.value} essence`, '#ffe28a', null); }
           break;
         case 'chestOpened': if (e.slot === slot) { lootGained(); feed('Sealed loot claimed. Its value is confidential', '#e2b8ff'); emit('chestOpened', e); } break;
-        case 'hexRequest': if (e.slot === slot) { matchStats.flasks++; hexEl.set(e.actionId, selElement); emit('hexRequest', e); } break;
+        case 'hexRequest': if (e.slot === slot) { matchStats.flasks++; hexEl.set(e.actionId, thrownElement()); emit('hexRequest', e); } break;
         case 'hexDetail': if (e.slot === slot) matchStats.flasks += engineMode === 'verified' ? 0 : 1; break;
         case 'hexResult': {
           Sound.play('hex' + e.code);
@@ -1332,13 +1583,13 @@
   addEventListener('keydown', (e) => {
     if (typing()) return;
     if (rebinding) return; // the Controls tab is waiting for a key
+    if (e.target && e.target.closest && e.target.closest('.modal:not([hidden]):not(#walletGuide)')) return; // Tab, Space and Enter belong to the open dialog
     const k = e.key.toLowerCase(), code = normCode(e.code || '');
     if (scene === 'play') {
       if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code) || Object.values(binds).includes(code)) e.preventDefault();
       const digit = /^(Digit|Numpad)([1-4])$/.exec(code);
       if (digit && !e.repeat) { selElement = Number(digit[2]) - 1; buildFlaskBar(); } // 1–4 throw that element
       if (code === binds.next && !e.repeat) cycleElement(1);
-      if (k === 'escape') openModal('settings');
       if (code === 'KeyT' && !e.repeat && !Object.values(binds).includes('KeyT')) setXray(!xray);
     }
     input.keys[k] = true;
@@ -1349,16 +1600,32 @@
     if (e.code) input.codes[normCode(e.code)] = false;
   });
   canvas.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' || e.pointerType === 'pen') { input.mx = e.clientX; input.my = e.clientY; input.movedAt = performance.now(); } });
+  // Mouse buttons come from e.buttons: pointerdown/pointerup fire only for the first button pressed and the last
+  // released, a second button in between arrives as a pointermove. A press counts only over the world (canvas);
+  // anywhere else an event can only release buttons, so a click in a menu or a dialog never casts.
+  const BUTTON_BITS = [1, 4, 2, 8, 16]; // e.buttons bit for button 0 (left), 1 (middle), 2 (right), 3 (back), 4 (forward)
+  function syncButtons(e) {
+    if (e.pointerType === 'touch') return;
+    const press = e.target === canvas;
+    for (let i = 0; i < BUTTON_BITS.length; i++) {
+      const on = !!(e.buttons & BUTTON_BITS[i]);
+      input.mouse[i] = press ? on : !!input.mouse[i] && on;
+    }
+    input.down = !!input.mouse[0]; input.rdown = !!input.mouse[2];
+  }
   canvas.addEventListener('pointerdown', (e) => {
     if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
     audioInit();
     input.mx = e.clientX; input.my = e.clientY;
-    if (e.button === 0) input.down = true;
-    if (e.button === 2) input.rdown = true;
-    input.mouse[e.button] = true;
+    syncButtons(e);
     if (e.button === 1) e.preventDefault(); // no auto-scroll when the middle button is bound
   });
-  addEventListener('pointerup', (e) => { if (e.button === 0) input.down = false; if (e.button === 2) input.rdown = false; input.mouse[e.button] = false; });
+  addEventListener('pointermove', syncButtons);
+  addEventListener('pointerup', syncButtons);
+  // Back / Forward mouse buttons must not navigate away mid-match (or while binding them in Settings)
+  const navButton = (e) => (e.button === 3 || e.button === 4) && (scene === 'play' || !$('modal-settings').hidden);
+  addEventListener('mouseup', (e) => { if (navButton(e)) e.preventDefault(); });
+  addEventListener('mousedown', (e) => { if (navButton(e) || (e.button === 1 && e.target === canvas && scene === 'play')) e.preventDefault(); });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('wheel', (e) => { if (scene !== 'play' || !e.deltaY) return; e.preventDefault(); cycleElement(e.deltaY > 0 ? 1 : -1); }, { passive: false });
 
@@ -1375,12 +1642,13 @@
     input.stick.dx = dx; input.stick.dy = dy;
     stick.querySelector('i').style.transform = `translate(${dx * 42}px, ${dy * 42}px)`;
   }
-  document.querySelectorAll('.tbtns button').forEach((b) => {
+  document.querySelectorAll('.tbtns button[data-act]').forEach((b) => {
     const act = b.dataset.act;
     b.addEventListener('pointerdown', (e) => { e.preventDefault(); input.acts[act] = true; b.classList.add('on'); audioInit(); });
     const up = () => { input.acts[act] = false; b.classList.remove('on'); };
     b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('pointerleave', up);
   });
+  $('touchMenu').onclick = () => openModal('settings'); // touch has no Escape key
 
   function screenToWorld(sx, sy) { return { x: (sx * dpr - w / 2) / cam.z + cam.x, y: (sy * dpr - h / 2) / cam.z + cam.y }; }
 
@@ -1513,11 +1781,21 @@
   }
 
   let lastInputSent = 0;
+  const flaskThrows = []; // [{el, t}] recent inputs that carried a flask throw (network matches)
+  /** The element of the latest flask input sent (older ones are dropped), or the current pick. */
+  function thrownElement() {
+    const last = flaskThrows.pop();
+    flaskThrows.length = 0;
+    return last && performance.now() - last.t < 5000 && last.el != null ? last.el : selElement;
+  }
   function sendInput(now) {
     if (local || !net.ws || scene !== 'play') return;
     if (now - lastInputSent < 33) return;
     lastInputSent = now;
     const i = buildInput();
+    // the element at the moment the flask input left this browser: its hexRequest comes back a round trip later,
+    // when the player may already have switched to another element
+    if (i.flask) { flaskThrows.push({ el: i.element, t: now }); if (flaskThrows.length > 8) flaskThrows.shift(); }
     // Verified matches: the Hex Flask element never leaves this browser except encrypted, on Sepolia
     // (verified.js encrypts it per throw). The server only learns that a flask was thrown.
     // ...except for a splash at a rival wizard: no secret there, so the element goes along and `fw` tells the
@@ -1595,7 +1873,8 @@
     const autoIds = settings.auto ? { primary: 1, heal: 1 } : {};
     $('skills').innerHTML = skills.map(([id, key, name]) => `<div class="skill ${id === 'ult' ? 'ult' : ''} ${autoIds[id] ? 'auto' : ''}" id="sk_${id}"><kbd>${autoIds[id] ? 'AUTO' : key}</kbd>${id === 'ult' ? '<i class="charge"></i>' : ''}${iconImg(art[id]) || GLYPHS[id]}<small>${name}</small><i class="cd"></i><span class="cdt"></span></div>`).join('');
     for (const el of $('skills').querySelectorAll('.glyph')) el.style.color = hh.color;
-    document.querySelectorAll('.tbtns button').forEach((b) => { b.hidden = settings.auto && ['fire', 'heal'].includes(b.dataset.act); });
+    document.querySelectorAll('.tbtns button[data-act]').forEach((b) => { b.hidden = settings.auto && ['fire', 'heal'].includes(b.dataset.act); });
+    document.querySelector('.tbtns').classList.toggle('manual', !settings.auto); // CAST makes the block taller (style.css)
   }
   function buildFlaskBar() {
     const me = view && view.players[slot];
@@ -1605,12 +1884,32 @@
       el.onpointerdown = (e) => { e.preventDefault(); selElement = i; input.acts.flask = true; el.classList.add('sel'); audioInit(); };
       el.onpointerup = el.onpointerleave = el.onpointercancel = () => { input.acts.flask = false; };
     });
+    buildTouchFlasks();
   }
+  /** Phones hide the flask bar, so the touch controls carry a row of four flask buttons: press = throw that element.
+   *  Built once (a finger may be on one while the HUD refreshes); later calls only move the highlight. */
+  function buildTouchFlasks() {
+    const row = $('tflasks'); if (!row) return;
+    if (row.children.length !== A.ELEMENTS.length) {
+      row.innerHTML = A.ELEMENTS.map((e, i) => `<button type="button" style="--e:${A.ELEMENT_COLORS[i]}" aria-label="${e} Hex Flask">${iconImg(FLASK_ICONS[i], 'flask-art') || ''}</button>`).join('');
+      [...row.children].forEach((b, i) => {
+        b.addEventListener('pointerdown', (e) => { e.preventDefault(); selElement = i; input.acts.flask = true; b.classList.add('on'); markTouchFlask(); audioInit(); });
+        const up = () => { input.acts.flask = false; b.classList.remove('on'); };
+        b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('pointerleave', up);
+      });
+    }
+    markTouchFlask();
+  }
+  function markTouchFlask() { [...$('tflasks').children].forEach((b, i) => b.classList.toggle('sel', i === selElement)); }
+  /** Per-frame HUD writes go to the DOM only when the value changes (the skill bar can be rebuilt, so the last
+   *  value lives on the element itself). */
+  function setProp(el, name, v) { if (el && el['_' + name] !== v) { el['_' + name] = v; el.style.setProperty(name, v); } }
+  function setElText(el, v) { if (el && el._txt !== v) { el._txt = v; el.textContent = v; } }
   function setCd(id, remain, total, ready) {
     const el = $('sk_' + id); if (!el) return;
     const k = total > 0 ? clamp(remain / total, 0, 1) : 0;
-    el.querySelector('.cd').style.setProperty('--k', k.toFixed(3));
-    el.querySelector('.cdt').textContent = remain > 0.05 && total > 0 ? (remain >= 1 ? Math.ceil(remain) : remain.toFixed(1)) : '';
+    setProp(el.querySelector('.cd'), '--k', k.toFixed(3));
+    setElText(el.querySelector('.cdt'), String(remain > 0.05 && total > 0 ? (remain >= 1 ? Math.ceil(remain) : remain.toFixed(1)) : ''));
     el.classList.toggle('ready', !!ready);
   }
   function fmtTime(s) { s = Math.max(0, Math.ceil(s)); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; }
@@ -1643,9 +1942,10 @@
       setCd('primary', me.cd.primary, hh.primary.cd, me.cd.primary <= 0);
       setCd('ability', me.cd.ability, hh.ability.cd, me.cd.ability <= 0);
       setCd('dash', me.cd.dash, 3, me.cd.dash <= 0);
-      $('elements').classList.toggle('cool', me.cd.flask > 0 || me.reagents < A.FLASK_COST);
+      const cool = me.cd.flask > 0 || me.reagents < A.FLASK_COST;
+      $('elements').classList.toggle('cool', cool); $('tflasks').classList.toggle('cool', cool);
       setCd('heal', me.cd.heal, 1, me.reagents >= A.HEAL_COST);
-      const ult = $('sk_ult'); if (ult) { ult.querySelector('.charge').style.setProperty('--c', (me.ult / 100).toFixed(3)); ult.classList.toggle('ready', me.ult >= 100); ult.querySelector('.cdt').textContent = me.ult >= 100 ? '' : Math.floor(me.ult) + '%'; }
+      const ult = $('sk_ult'); if (ult) { setProp(ult.querySelector('.charge'), '--c', (me.ult / 100).toFixed(3)); ult.classList.toggle('ready', me.ult >= 100); setElText(ult.querySelector('.cdt'), me.ult >= 100 ? '' : Math.floor(me.ult) + '%'); }
     }
     // heartbeat under 30% HP
     if (me.alive && !me.extracted && me.hp != null && me.hp < me.maxHp * 0.3) Sound.play('heartbeat', { gap: 870 });
@@ -1664,7 +1964,7 @@
       return `<div class="rival ${p.id === slot ? 'me' : ''} ${cls}"><i class="dot" style="background:${A.HEROES[p.hero].color}"></i><span class="n">${escapeHtml(p.name)}${p.id === slot ? ' (you)' : ''}</span><span class="st">${st}</span></div>`;
     }).join('');
     setHTML('rivals', rows);
-    if (!local) setText('netInfo', net.ws ? `PING ${Math.round(net.rtt)} MS` : 'RECONNECTING…');
+    if (!local) setText('netInfo', net.ws && net.ws.readyState === 1 ? `PING ${Math.round(net.rtt)} MS` : 'RECONNECTING…');
     else setText('netInfo', 'OFFLINE PRACTICE');
     // boss
     const boss = s.monsters.find((m) => m.kind === 'boss');
@@ -1750,14 +2050,14 @@
     { text: () => 'Walk into a glowing chest to loot essence.', done: () => matchStats.chests >= 1, timeout: 50 },
     { text: () => isTouch ? 'Hex Flask: near an elite, tap a flask colour to throw that element. Watch the hidden result!' : `Hex Flask: near an elite, press ${kbdOf('flask')} to throw (it locks on). ${kbdOf('next')} or the wheel changes the element. Watch the hidden result!`, done: () => matchStats.flasks >= 1, timeout: 60 },
   ];
-  let hintStep = 0, hintShownAt = 0;
+  let hintStep = 0, hintShownAt = 0, hintsTrained = false, hintExtractSeen = false;
   function updateHints(s) {
     const el = $('hint');
     const mine = s.players[slot];
-    if (camp.on || !settings.hints || store.get('trained', false) || (matchMode !== 'practice' && profile.matches >= 3) || s.ended || !mine || !mine.alive || mine.extracted) { el.hidden = true; return; }
-    if (s.phase === 'extract' && !store.get('hintExtract', false)) {
+    if (camp.on || !settings.hints || hintsTrained || (matchMode !== 'practice' && profile.matches >= 3) || s.ended || !mine || !mine.alive || mine.extracted) { el.hidden = true; return; }
+    if (s.phase === 'extract' && !hintExtractSeen) {
       el.hidden = false; setHTML('hint', 'Portals are open! Stand still in one for 3 seconds to escape with your essence.');
-      if (s.players[slot].extracted || s.time > s.cfg.portalsAt + 14) { store.set('hintExtract', true); }
+      if (s.players[slot].extracted || s.time > s.cfg.portalsAt + 14) { hintExtractSeen = true; store.set('hintExtract', true); }
       return;
     }
     const hnt = HINTS[hintStep];
@@ -1893,8 +2193,15 @@
     else { title.textContent = 'Lost in the realm'; title.className = 'lose'; }
     $('resEyebrow').textContent = (r.engineMode === 'verified' ? 'VERIFIED MATCH' : matchMode === 'practice' ? 'PRACTICE MATCH' : 'ONLINE MATCH') + ' · REALM COMPLETE';
     const winner = r.arenaWinner != null ? r.slots.find((x) => x.slot === r.arenaWinner) : null;
+    // say only what the contract really did: it compares encrypted scores when two or more wizards escaped
+    const verifiedWinnerLine = (mask) => {
+      let n = 0; for (let b = mask | 0; b; b &= b - 1) n++;
+      return n >= 2 ? 'Final scores are secret. The winner is picked on chain by comparing the escaped wizards\' encrypted scores.'
+        : n === 1 ? 'Only one wizard escaped, so the realm goes to them. Scores stay secret.'
+        : 'Nobody escaped the realm this time.';
+    };
     $('resSub').textContent = r.engineMode === 'verified'
-      ? 'Final scores are secret. The winner was picked on chain from encrypted scores.'
+      ? verifiedWinnerLine(r.extractedMask)
       : winner ? `${winner.slot === me.slot ? 'You' : winner.name} escaped with the most essence${winner.essence != null ? ' (' + winner.essence + ')' : ''}.` : 'Nobody escaped the realm this time.';
     // stat tiles: painted icon, a counting number, a label
     const ico = (k) => { const src = artSrc('icon-' + k); return src ? `<img src="${src}" alt="" draggable="false">` : ''; };
@@ -2008,27 +2315,38 @@
     else queueOnline(matchMode === 'solo' ? 'solo' : 'quick');
   };
   $('toMenu').onclick = () => { local = null; leaveNetwork(); if (PV) PV.reset(); setScene('menu'); };
-  $('spectateLeave').onclick = () => {
+  /** Leave the match now: from the spectate bar, or from Settings at any point of a practice or online match. */
+  function leaveMatch() {
+    closeModals();
     if (local) { local = null; clearInterval(localTimer); setScene('menu'); return; }
     // a Verified Match you leave early still gets settled: the chain layer finishes it in the background
-    send({ t: 'leave' }); if (PV) PV.reset(); setScene('menu');
-  };
+    leaveNetwork(); if (PV) PV.reset(); setScene('menu');
+  }
+  $('spectateLeave').onclick = leaveMatch;
+  $('leaveMatch').onclick = leaveMatch;
 
   // ============================================================ RENDER ==
-  let lastFrame = performance.now(), fpsAcc = 0, fpsN = 0, menuT = 0, frozenSnap = null, cine = null;
+  let lastFrame = performance.now(), fpsAcc = 0, fpsN = 0, menuT = 0, frozenSnap = null, cine = null, artWarm = false;
   function frame(now) {
     requestAnimationFrame(frame);
     const dt = Math.min(0.05, (now - lastFrame) / 1000);
     lastFrame = now;
     const t = now / 1000;
     Art.updateFX(dt);
-    if (scene === 'menu' || scene === 'queue') {
-      // ambient flythrough behind the menu
+    // bake every wizard's animation frames while nothing is at stake (menu, queue, camp), so a wizard seen
+    // for the first time mid-fight does not stall the frame
+    if (!artWarm && (scene === 'menu' || scene === 'queue' || camp.on)) artWarm = Art.prewarm(scene === 'menu' ? 6 : 3);
+    if (scene === 'menu') {
+      // #menu paints an opaque backdrop over the whole screen (style.css), so the world behind it is not drawn
+      if (Math.floor(t * 12) !== Math.floor((t - dt) * 12)) heroCanvases.forEach((c, i) => Art.portrait(c, i, t));
+      return;
+    }
+    if (scene === 'queue') {
+      // ambient flythrough behind the queue card
       menuT += dt;
       cam.x = World.CX + Math.cos(menuT * 0.05) * 520; cam.y = World.CY + Math.sin(menuT * 0.07) * 300; cam.z = baseZoom() * dpr * 0.9; clampCamera();
       const bg = local || demoSnap();
       Art.render(ctx, { snap: bg, cam, w, h, t, me: -1, settings: { shake: false } });
-      if (scene === 'menu' && Math.floor(t * 12) !== Math.floor((t - dt) * 12)) heroCanvases.forEach((c, i) => Art.portrait(c, i, t));
       return;
     }
     if (!view) return;
@@ -2199,6 +2517,10 @@
     const feedEl = $('feed'), z = parseFloat(getComputedStyle(feedEl).zoom) || 1;
     const below = !box.hidden && box.getBoundingClientRect().height ? box.getBoundingClientRect().bottom : r.bottom;
     if (r.height && innerWidth > 760) feedEl.style.top = Math.round((below + 8) / z) + 'px';
+    // touch Settings button: left of the wizards panel when it shows, else the corner from style.css
+    const gear = $('touchMenu');
+    gear.style.top = r.height ? Math.round(r.top) + 'px' : '';
+    gear.style.right = r.height ? Math.round(innerWidth - r.left + 10) + 'px' : '';
   }
   addEventListener('resize', () => { if (scene === 'play') placeXray(); });
   function xrayTag(c, x, y, lines, color) {

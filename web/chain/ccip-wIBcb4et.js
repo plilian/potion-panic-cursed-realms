@@ -1,4 +1,4 @@
-import { B as p, g as m, s as w, d as k, i as b, l as L, a as O, c as R, b as E, e as x, H as y, f as M } from "./adapter-D8Xs-rOA.js";
+import { B as p, g as m, s as w, d as k, i as b, l as L, a as O, c as R, b as E, e as x, H as y, f as M } from "./adapter-DClLkEQ0.js";
 class S extends p {
   constructor({ callbackSelector: s, cause: e, data: o, extraData: n, sender: c, urls: t }) {
     super(e.shortMessage || "An error occurred while fetching for an offchain result.", {

@@ -98,8 +98,18 @@
     return { ok: true, name };
   }
 
-  /** Key used to keep names unique (case, accents and look-alikes ignored). */
-  function nameKey(name) { return squash(unleet(fold(name))); }
+  /**
+   * Key used to keep names unique (case, accents, separators and look-alikes ignored). A name written only in
+   * Latin letters keeps exactly the key it always had (a-z only), so existing profiles keep their names. A name
+   * with letters or digits of another script keeps every Unicode letter and digit, so two different non-Latin
+   * names get different keys. A name with nothing left has the empty key, which never counts as taken (see
+   * server/profiles.cjs).
+   */
+  const OTHER_SCRIPT = /(?=[\p{L}\p{N}])[^\p{sc=Latin}\p{sc=Common}\p{sc=Inherited}]/u;
+  function nameKey(name) {
+    const f = unleet(fold(name));
+    return OTHER_SCRIPT.test(String(name)) ? f.replace(/[^\p{L}\p{N}]/gu, '') : squash(f);
+  }
 
   return { checkName, nameKey };
 });

@@ -8,7 +8,7 @@ const require = createRequire(import.meta.url);
 const { WebSocket } = require("ws");
 
 async function boot(env) {
-  for (const k of ["ATTESTOR_PRIVATE_KEY", "REALMS_ADDRESS", "DEPLOYMENT_FILE"]) delete process.env[k];
+  for (const k of ["ATTESTOR_PRIVATE_KEY", "REALMS_ADDRESS", "DEPLOYMENT_FILE", "PUBLIC_HOST", "AUTH_RATE_PER_MIN"]) delete process.env[k];
   Object.assign(process.env, env);
   delete require.cache[require.resolve("../server/chain-hooks.cjs")];
   const { createServer } = require("../server/server.cjs");
@@ -18,6 +18,20 @@ async function boot(env) {
   return { app, base: `http://127.0.0.1:${port}`, port };
 }
 const post = (url, body) => fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: typeof body === "string" ? body : JSON.stringify(body) });
+// a POST with chosen Host / Origin headers (fetch does not let a caller set Host)
+function rawPost(port, path, body, headers) {
+  const http = require("node:http");
+  return new Promise((resolve, reject) => {
+    const data = JSON.stringify(body);
+    const req = http.request({ host: "127.0.0.1", port, path, method: "POST", headers: { "content-type": "application/json", "content-length": Buffer.byteLength(data), ...headers } }, (res) => {
+      let text = "";
+      res.on("data", (c) => (text += c));
+      res.on("end", () => resolve({ status: res.statusCode, json: text ? JSON.parse(text) : null }));
+    });
+    req.on("error", reject);
+    req.end(data);
+  });
+}
 
 test("verified layer disabled without configuration: config says so and sign-in is refused", async () => {
   const { app, base } = await boot({ DEPLOYMENT_FILE: "__none__" });
@@ -72,4 +86,44 @@ test("SIWE sign-in: nonce, signature, single-use, no secrets in config, WS auth 
     assert.equal(ok.wallet, acct.address);
     ws.close();
   } finally { await app.close(); }
+});
+
+test("PUBLIC_HOST: the sign-in message names that host, and other hosts or origins get no nonce", async () => {
+  const { app, port } = await boot({ ATTESTOR_PRIVATE_KEY: generatePrivateKey(), REALMS_ADDRESS: "0x000000000000000000000000000000000000dEaD", DEPLOYMENT_FILE: "__none__", PUBLIC_HOST: "Game.Example.com" });
+  try {
+    const address = privateKeyToAccount(generatePrivateKey()).address;
+    const ok = await rawPost(port, "/api/auth/nonce", { address }, { host: "game.example.com", origin: "https://game.example.com" });
+    assert.equal(ok.status, 200);
+    assert.match(ok.json.message, /^game\.example\.com wants you to sign in/);
+    assert.match(ok.json.message, /\nURI: game\.example\.com\n/);
+    assert.equal((await rawPost(port, "/api/auth/nonce", { address }, { host: "game.example.com:443" })).status, 200, "no Origin, default port");
+    assert.equal((await rawPost(port, "/api/auth/nonce", { address }, { host: "evil.example" })).status, 403, "wrong Host");
+    assert.equal((await rawPost(port, "/api/auth/nonce", { address }, { host: "game.example.com", origin: "https://evil.example" })).status, 403, "wrong Origin");
+    assert.equal((await rawPost(port, "/api/auth/nonce", { address }, { host: "game.example.com", origin: "null" })).status, 403, "opaque Origin");
+  } finally { await app.close(); }
+});
+
+test("/api/auth/* is rate limited per address", async () => {
+  const { app, base } = await boot({ ATTESTOR_PRIVATE_KEY: generatePrivateKey(), REALMS_ADDRESS: "0x000000000000000000000000000000000000dEaD", DEPLOYMENT_FILE: "__none__", AUTH_RATE_PER_MIN: "4" });
+  try {
+    const address = privateKeyToAccount(generatePrivateKey()).address;
+    const codes = [];
+    for (let i = 0; i < 4; i++) codes.push((await post(base + "/api/auth/nonce", { address })).status);
+    assert.deepEqual(codes, [200, 200, 200, 200]);
+    const limited = await post(base + "/api/auth/verify", { address, signature: "0x", nonceId: "x" });
+    assert.equal(limited.status, 429);
+    assert.equal((await fetch(base + "/api/chain/config")).status, 200, "other API routes are not limited");
+  } finally { await app.close(); }
+});
+
+test("waiting nonces are capped at 10,000: the oldest is dropped first", async () => {
+  const { createChainBridge, loadChainConfig } = await import("../server/chain-bridge.mjs");
+  const bridge = createChainBridge(loadChainConfig({ ATTESTOR_PRIVATE_KEY: generatePrivateKey(), REALMS_ADDRESS: "0x000000000000000000000000000000000000dEaD", DEPLOYMENT_FILE: "__none__" }));
+  const acct = privateKeyToAccount(generatePrivateKey());
+  const first = bridge.issueNonce(acct.address, "h");
+  const second = bridge.issueNonce(acct.address, "h");
+  for (let i = 0; i < 9_999; i++) bridge.issueNonce(acct.address, "h");
+  await assert.rejects(bridge.verifySignIn({ address: acct.address, signature: await acct.signMessage({ message: first.message }), nonceId: first.nonceId }), /expired/);
+  const ok = await bridge.verifySignIn({ address: acct.address, signature: await acct.signMessage({ message: second.message }), nonceId: second.nonceId });
+  assert.equal(ok.address, acct.address);
 });

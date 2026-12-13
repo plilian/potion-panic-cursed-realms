@@ -25,10 +25,10 @@ server, balance).
 
 | Mechanism | FHE operations | Private | Public | Why it matters in play | Evidence | Limits |
 |---|---|---|---|---|---|---|
-| Confidential combat: hex weakness of the elites and the Warden (`castHex`) | `randEuint8(4)` for weakness (and ward on the Warden), `randEuint16` mod 3 for the resistance offset, `eq`, `select`, `and`, `not`, `or`, `makePubliclyDecryptable` on one tier value | each monster's weakness, resistance and ward; the thrower's element | the tier: 0 resisted, 1 normal, 2 critical, 3 ward shattered | finding the weakness is the core of every elite and Warden fight, and nobody learns your element | 3 real hexes on Sepolia (2 NORMAL, 1 CRITICAL), 22 to 46 s end to end ([COSTS.md §3](COSTS.md)); Hardhat tests | the tier is public, so players who share notes can narrow traits down |
-| Confidential loot: sealed chests, satchels, Warden relic (`openChest`, `finalize`) | `randEuint8(16)` ×2, `add`, `eq`, `select`, `allow` to the owner and session key | chest value, carried essence | that a chest was opened, and by whom | players gamble on unknown chests and on unknown rival satchels | e2e: 3 sealed chests, owner decrypted their own loot in 4.1 s | a kill tells the killer the victim's satchel size (through their own new total) |
-| Confidential competition: encrypted scores and an FHE winner (`finalize`, `publishResults`) | `min`, `shl`, `add`, `randEuint8()` tie-break, `gt` + `select` argmax twice (prize winner, arena winner), `makePubliclyDecryptable` on 2 slot indexes, `FHE.checkSignatures` | every score, including the winner's | the winning slot indexes only | you never know if you are ahead: escape early or risk more | e2e: winners decrypted in 3.9 s, prize of 1.60 cUSDTMock paid | the server-signed kill and extraction log is trusted (see §4) |
-| Settlement (ERC-7984 escrow, `claimPrize`, refunds) | `confidentialTransferFrom`, `eq(transferred, entry)` deposit check, encrypted payouts | balances, deposited amounts | entry size, pool size, who joined, who won | no fee, 80/15/5 split, refunds on failure | e2e prize claim; 2 refunds via `cancelFunding` / `cancelStale` on the earlier deployment | see the privacy limits below |
+| Confidential combat: hex weakness of the elites and the Warden (`castHex`) | `randEuint8(4)` for weakness (and ward on the Warden), `randEuint16` mod 3 for the resistance offset, `eq`, `select`, `and`, `not`, `or`, `makePubliclyDecryptable` on one tier value | each monster's weakness, resistance and ward; the thrower's element | the tier: 0 resisted, 1 normal, 2 critical, 3 ward shattered | finding the weakness is the core of every elite and Warden fight, and nobody learns your element | 3 real hexes on Sepolia in the scripted round (2 NORMAL, 1 CRITICAL), 23 to 39 s end to end ([COSTS.md §3](COSTS.md)); Hardhat tests | the tier is public, so players who share notes can narrow traits down |
+| Confidential loot: sealed chests, satchels, Warden relic (`openChest`, `finalize`) | `randEuint8(16)` ×2, `add`, `eq`, `select`, `allow` to the owner and session key | chest value, carried essence | that a chest was opened, and by whom | players gamble on unknown chests and on unknown rival satchels | e2e: 3 sealed chests, owner decrypted their own loot in 4.8 s | a kill tells the killer the victim's satchel size (through their own new total) |
+| Confidential competition: encrypted scores and an FHE winner (`finalize`, `publishResults`) | `min`, `shl`, `add`, `randEuint8()` tie-break, `gt` + `select` argmax twice (prize winner, arena winner), `makePubliclyDecryptable` on 2 slot indexes, `FHE.checkSignatures` | every score, including the winner's | the winning slot indexes only | you never know if you are ahead: escape early or risk more | e2e: winners decrypted in 3.2 s, prize of 1.60 cUSDTMock paid | the server-signed kill and extraction log is trusted (see §4) |
+| Settlement (ERC-7984 escrow, `claimPrize`, refunds) | `confidentialTransferFrom`, `eq(transferred, entry)` deposit check, encrypted payouts | balances, deposited amounts | entry size, pool size, who joined, whether each deposit check passed, who won, the prize amount and the season share | no fee, 80/15/5 split, refunds on failure | e2e prize claim; 2 refunds via `cancelFunding` / `cancelStale` on the earlier deployment | see the privacy limits below |
 | Seasons (`rankBatch`) | encrypted sums, encrypted top-3 | per-player points | the top-3 positions | weekly and monthly pools | Hardhat tests | not run on Sepolia yet (no season has closed) |
 
 **Probing.** Each hex needs a fresh server attestation (in range, right now) and costs 2 herbs in the game.
@@ -41,9 +41,12 @@ hidden) while Sepolia confirms. The game keeps running, and the result lands lat
 visibly after 90 s. A result is never invented.
 
 **Privacy limits.**
-- Wallet addresses, who joined a realm and who won are public. The entry is fixed and public, so the prize
-  (80 % of the pool) and the season shares can be inferred even though the transfers are confidential
-  ERC-7984 transfers. What stays private is balances and every score.
+- Wallet addresses, who joined a realm and who won are public. The entry is fixed and public, and so are
+  the prize amount and the season share: `RealmSettled` and `PrizeClaimed` emit them and `getRealm`
+  returns `prizeAmount`. The token movements themselves are confidential ERC-7984 transfers. What stays
+  private is balances and every score.
+- The result of each deposit check is public. A failed check shows that the wallet held less than the
+  entry, and a passed one that it held at least the entry.
 - Hex outcomes are public on purpose: the damage has to be applied for everyone.
 - Transaction timing shows when a player threw a flask or opened a chest (the game shows that anyway).
 
@@ -148,7 +151,8 @@ no per-player secret at all (`joining creates no extra per-player secret`).
   success is checked homomorphically (`eq(transferred, entry)`) and only that boolean is decrypted and
   verified (`confirmDeposit`). A realm starts only after every human's deposit is verified.
 - The entry amount and pool size are public by design, since players need to know what they are playing
-  for. Balances, who can afford what, and scores stay confidential.
+  for. Balances and scores stay confidential. The deposit check is public, though: it shows whether each
+  wallet held at least the entry when it joined, and nothing more about its balance.
 
 ### G. Seasons
 - Per-player season points are encrypted sums. The season contract keeps an encrypted top-3 using bounded
@@ -166,11 +170,16 @@ no per-player secret at all (`joining creates no extra per-player secret`).
 ## 4. Trust assumptions
 | Party | Trusted for | Cannot |
 |---|---|---|
-| Game server (attestor key) | correct movement, collision and combat simulation; truthful attestations of roster, proximity (chest, hex) and the final kill and extraction log | decrypt anything, choose randomness or outcomes, move funds, block refunds (timeouts make funded realms refundable) |
+| Game server (attestor key) | correct movement, collision and combat simulation; truthful attestations of the roster, proximity (chest, hex) and the final report, which decides who extracted, the kills, who opened which chest and who gets the Warden relic | decrypt anything, read or pick any random draw or hex result, move funds outside a realm's own pool split, block refunds (timeouts make funded realms refundable) |
 | Zama protocol (coprocessors + KMS threshold) | correct FHE evaluation and threshold decryption | |
 | Players / clients | nothing (inputs validated by the server, outcomes verified on chain) | |
 | Contract owner | rotating the attestor and allocation for future realms only | change active realms, touch escrow or season funds (no such function exists) |
 
-The real-time game is not trustless. A malicious server could fake a kill or an extraction in its signed
-report. What it cannot fake is any confidential value or any random outcome, and it can never take player
-funds. See [SECURITY.md](SECURITY.md).
+The real-time game is not trustless. The server signs the roster and the final report, and the contract
+applies that report as signed. So a dishonest or compromised operator could fake kills, extractions,
+chest ownership or Warden kills (the contract does not limit Warden relics to one per realm), and that way
+it could redirect a funded pool, for example by seating its own wallet in a funded realm and reporting
+only that wallet as extracted. What it cannot do is read the players' confidential values, choose any random
+draw, or move tokens outside the realm's own split (80 % prize, 15 % and 5 % seasons, or refunds). Each realm
+keeps the attestor it was created with, so rotating the attestor does not affect realms created under the
+old key. See [SECURITY.md](SECURITY.md).

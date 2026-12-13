@@ -33,16 +33,18 @@ function createProfileStore(file, { log = () => {} } = {}) {
   } catch (e) { /* first run: no file yet */ }
 
   let timer = null;
+  // a temporary file plus rename: a crash mid-write never leaves a truncated profiles.json
+  function writeNow() {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const tmp = file + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(db));
+    fs.renameSync(tmp, file);
+  }
   function save() {
     if (timer) return;
     timer = setTimeout(() => {
       timer = null;
-      try {
-        fs.mkdirSync(path.dirname(file), { recursive: true });
-        const tmp = file + '.tmp';
-        fs.writeFileSync(tmp, JSON.stringify(db));
-        fs.renameSync(tmp, file);
-      } catch (e) { log('profile save failed', e.message); }
+      try { writeNow(); } catch (e) { log('profile save failed', e.message); }
     }, 400);
     if (timer.unref) timer.unref();
   }
@@ -103,8 +105,9 @@ function createProfileStore(file, { log = () => {} } = {}) {
     const r = Names.checkName(requested);
     if (!r.ok) return { ok: false, error: r.reason };
     const key = Names.nameKey(r.name), me = String(address).toLowerCase();
+    // an empty key (no letters or digits left after folding) never counts as taken
     for (const [addr, q] of Object.entries(db.wallets)) {
-      if (addr !== me && q.name && Names.nameKey(q.name) === key) return { ok: false, error: 'That name is taken. Please pick another.' };
+      if (key && addr !== me && q.name && Names.nameKey(q.name) === key) return { ok: false, error: 'That name is taken. Please pick another.' };
     }
     const p = get(address, true);
     if (!p) return { ok: false, error: 'Bad address' };
@@ -120,7 +123,7 @@ function createProfileStore(file, { log = () => {} } = {}) {
     return p;
   }
 
-  return { record, recordPractice, setName, nameOf, view, flush() { if (timer) { clearTimeout(timer); timer = null; try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(db)); } catch (e) { /* ignore */ } } } };
+  return { record, recordPractice, setName, nameOf, view, flush() { if (timer) { clearTimeout(timer); timer = null; try { writeNow(); } catch (e) { /* ignore */ } } } };
 }
 
 module.exports = { createProfileStore };

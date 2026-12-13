@@ -15,14 +15,5 @@ data/
 # raw art sheets (81 MB); the game uses the sliced files in web/assets/art
 assets/incoming/
 
-# local dev tooling and private notes
-.claude/
-CLAUDE.md
-docs/ART_PROMPTS.md
-# submission prep notes (form answers, video script) and the old prototype images
-docs/SUBMISSION.md
-docs/VIDEO.md
+# old prototype images
 /assets/*.png
-
-# demo video kit: recordings, browser profile and the kit itself stay local
-video-kit/

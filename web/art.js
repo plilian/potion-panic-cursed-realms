@@ -59,7 +59,7 @@
   }
   /** glow() without colour strings: rgb is "r,g,b", a is the alpha. */
   function glowRGB(c, x, y, r, rgb, a) {
-    if (a <= 0.01 || r < 1) return;
+    if (!(a > 0.01) || r < 1) return; // (NaN skips too, as an unparsable rgba() string did)
     const prev = c.globalAlpha;
     c.globalAlpha = prev * Math.min(1, a);
     c.drawImage(glowSprite(rgb, rgb), x - r, y - r, r * 2, r * 2);
@@ -68,6 +68,14 @@
   function hexA(hex, a) {
     const n = parseInt(hex.slice(1), 16);
     return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+  }
+  // "#rrggbb" -> "r,g,b" (cached), so glows with a changing alpha go straight to glowRGB: the same result as
+  // glow(c, ..., hexA(hex, a)) without building and parsing a new colour string every frame
+  const HEXRGB = new Map();
+  function hexRGB(hex) {
+    let v = HEXRGB.get(hex);
+    if (v == null) { const n = parseInt(hex.slice(1), 16); v = `${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}`; HEXRGB.set(hex, v); }
+    return v;
   }
   function mix(h1, h2, k) {
     const a = parseInt(h1.slice(1), 16), b = parseInt(h2.slice(1), 16);
@@ -295,7 +303,7 @@
     const fade = Math.max(0, 1 - lift / 50);
     c.save();
     c.translate(x, y);
-    c.save(); c.scale(1, 0.32); glow(c, 0, 0, b.ww * 0.36 * (1 - Math.min(0.4, lift / 60)), `rgba(2,8,12,${(0.8 * fade + 0.15) * alpha})`); c.restore();
+    c.save(); c.scale(1, 0.32); glowRGB(c, 0, 0, b.ww * 0.36 * (1 - Math.min(0.4, lift / 60)), '2,8,12', (0.8 * fade + 0.15) * alpha); c.restore();
     c.globalAlpha *= 0.46 * fade * alpha;
     c.transform(sx, 0, -0.55, -0.24, lift * 0.4, lift * 0.15);
     c.drawImage(b.cast, -b.ox, -b.oy, b.w, b.h);
@@ -1007,6 +1015,9 @@
   const POOL = Array.from({ length: MAX_P }, () => ({}));
   let nP = 0;
   const TEXTS = [];
+  // Ambient and status emitters roll Math.random() < p once per rendered frame; p was tuned at 60 fps.
+  // render() sets EMIT = frame time * 60, so they emit at the same rate per second at any refresh rate.
+  let EMIT = 1, lastRenderT = null;
   /**
    * Shared feel state. app.js reads hitstop/slowmo (freeze or slow the presentation), zoomPunch (camera)
    * and sets reduced (reduced-motion setting: no shake/flash/hit-stop, fewer particles).
@@ -1022,14 +1033,14 @@
     p.grav = 0; p.drag = 0.9; p.kind = 'dot'; p.r0 = 0; p.r1 = 0; p.w = 1; p.rot = Math.random() * TAU; p.vr = 0; p.floor = 0;
     if (o) for (const k in o) p[k] = o[k];
     if (p.max < p.life) p.max = p.life;
+    return p;
   }
   function burst(x, y, color, n = 12, speed = 160, o = {}) {
     if (fx.reduced) n = Math.ceil(n * 0.4);
     for (let i = 0; i < n; i++) {
       const a = Math.random() * TAU, sp = speed * (0.3 + Math.random() * 0.7);
       const l = (o.life || 0.5) * (0.6 + Math.random() * 0.6);
-      part(x, y, o);
-      const p = POOL[nP - 1];
+      const p = part(x, y, o); // the slot part() filled (a recycled one once the pool is full)
       p.vx = Math.cos(a) * sp; p.vy = Math.sin(a) * sp * (o.flat ? 0.6 : 1) - (o.up || 0);
       p.life = l; p.max = l; p.size = (o.size || 3) * (0.6 + Math.random() * 0.8); p.color = color;
       p.vr = (Math.random() - 0.5) * 14;
@@ -1203,8 +1214,8 @@
     if (cast > 0.05 && !opt.ghost) {
       const h = HEROES[p.hero % 5];
       c.save(); c.globalCompositeOperation = 'lighter';
-      glow(c, dir * b.ww * 0.36, -b.hw * 0.66, 22 + cast * 16, hexA(h.color, 0.8 * cast));
-      if (flourish > 0.3 && Math.random() < 0.3 && !fx.reduced) part(p.x + dir * b.ww * 0.36 + (Math.random() - 0.5) * 16, p.y - bob - b.hw * 0.7, { kind: 'star', vy: -30, life: 0.6, max: 0.6, size: 2, color: h.light || '#fff2b8' });
+      glowRGB(c, dir * b.ww * 0.36, -b.hw * 0.66, 22 + cast * 16, hexRGB(h.color), 0.8 * cast);
+      if (flourish > 0.3 && Math.random() < 0.3 * EMIT && !fx.reduced) part(p.x + dir * b.ww * 0.36 + (Math.random() - 0.5) * 16, p.y - bob - b.hw * 0.7, { kind: 'star', vy: -30, life: 0.6, max: 0.6, size: 2, color: h.light || '#fff2b8' });
       c.restore();
     }
     c.restore();
@@ -1251,6 +1262,7 @@
     sx.filter = 'blur(1.5px)'; sx.drawImage(cv, 0, 0, sc.width, sc.height); sx.filter = 'none';
     sx.globalCompositeOperation = 'source-in'; sx.fillStyle = 'rgb(4,12,18)'; sx.fillRect(0, 0, sc.width, sc.height);
     b.cast = sc;
+    b.white = silhouette(b, '#ffffff'); // hit-flash overlay, made now instead of on the first hit mid-fight
     return b;
   }
   function animFrame(A, i, flip) {
@@ -1273,6 +1285,33 @@
       if (A.baked.has(id)) continue;
       A.baked.set(id, bakeFrame(A, i, f)); n--;
     }
+  }
+  /**
+   * Bake wizard animation frames ahead of time (loading screen, queue or match countdown), so the first sight
+   * of a wizard mid-fight does not queue ~40 bakes that then run 2 per frame. Bakes until budgetMs has passed
+   * (always at least one frame per call), frame by frame across the wizards (idle and steps first).
+   * heroes: optional array of hero indices (0-4) to warm; default all five.
+   * Returns true once every frame of those wizards is baked, false while art is loading or work remains.
+   */
+  function prewarm(budgetMs = 8, heroes) {
+    if (!ART.actors) return false; // painted art still loading: call again later
+    const list = [];
+    for (const i of heroes && heroes.length ? heroes : [0, 1, 2, 3, 4]) { const A = ANIM[HEROES[((i | 0) % 5 + 5) % 5].key]; if (A && !list.includes(A)) list.push(A); }
+    const t0 = performance.now();
+    const n = list.reduce((m, A) => Math.max(m, A.m.frames.length), 0);
+    for (let j = 0; j < n; j++) {
+      for (const A of list) {
+        if (j >= A.m.frames.length) continue;
+        for (const f of [false, true]) {
+          if (f && NOFLIP(A.m.frames[j])) continue;
+          const id = j * 2 + (f ? 1 : 0);
+          if (A.baked.has(id)) continue;
+          A.baked.set(id, bakeFrame(A, j, f));
+          if (performance.now() - t0 >= budgetMs) return false;
+        }
+      }
+    }
+    return true;
   }
   function animWhite(b) { return b.white || (b.white = silhouette(b, '#ffffff')); }
   // Engine pose codes -> frames. Only frames that show the same action for all five wizards are used:
@@ -1633,6 +1672,7 @@
       c.drawImage(sp, x - size * k / 2, y - size * k / 2, size * k, size * k);
     }
   }
+  const MON_IDLE = { slime: 3.1, imp: 4.2, eliteImp: 5, golem: 5.4, eliteGolem: 6, boss: 8 };
   function drawMonsterArt(c, m, t, b) {
     const hurtK = Math.min(1, (m.hurtT || 0) / 0.16);
     const wind = m.state === 'windup' ? m.windup || 0 : 0;
@@ -1642,11 +1682,10 @@
     const ph = t + m.id * 1.37;
     const lungeK = Math.max(0, 1 - (t - mo.lunge) / 0.22);
     let sx = 1, sy = 1, rot = 0, lift = 0, dx = 0;
-    // idle moves: a creature left alone for a moment does something in character (period per kind)
-    const IDLE = { slime: 3.1, imp: 4.2, eliteImp: 5, golem: 5.4, eliteGolem: 6, boss: 8 };
+    // idle moves: a creature left alone for a moment does something in character (period per kind, MON_IDLE)
     let act = 0, actQ = 9;
     if (m.state !== 'windup' && mv < 0.15) {
-      const idle = t - mo.movedAt - 1.2 - (m.id % 4) * 0.45, per = IDLE[m.kind] || 5;
+      const idle = t - mo.movedAt - 1.2 - (m.id % 4) * 0.45, per = MON_IDLE[m.kind] || 5;
       actQ = idle > 0 ? (idle % per) / 0.9 : 9;
       if (actQ < 1) act = Math.sin(actQ * Math.PI);
     }
@@ -1711,14 +1750,14 @@
       if (!m.wardBroken) {
         c.save(); c.globalCompositeOperation = 'lighter';
         const RH = b.ringH || b.hw;
-        glow(c, 0, -RH * 0.5, RH * 0.62, `rgba(170,150,255,${0.2 + Math.sin(t * 3) * 0.05})`);
+        glowRGB(c, 0, -RH * 0.5, RH * 0.62, '170,150,255', 0.2 + Math.sin(t * 3) * 0.05);
         c.beginPath(); c.ellipse(0, -RH * 0.64, RH * 0.46, RH * 0.13, 0, 0, TAU);
         c.strokeStyle = 'rgba(255,230,170,0.35)'; c.lineWidth = 2; c.stroke();
         c.restore();
         drawSigils(c, m, t, b, false);
       }
     }
-    if (m.enraged) { c.save(); c.globalCompositeOperation = 'lighter'; glow(c, 0, -b.hw * 0.42, b.hw * 0.5, `rgba(255,70,50,${0.22 + Math.sin(t * 8) * 0.08})`); c.restore(); }
+    if (m.enraged) { c.save(); c.globalCompositeOperation = 'lighter'; glowRGB(c, 0, -b.hw * 0.42, b.hw * 0.5, '255,70,50', 0.22 + Math.sin(t * 8) * 0.08); c.restore(); }
     c.save();
     c.translate(0, -lift);
     const fl = mo.flash * (m.kind === 'boss' ? 0.45 : m.kind.startsWith('elite') ? 0.55 : 0.75);
@@ -1884,8 +1923,8 @@
   function statusFX(c, e, t) {
     const st = e.st || {};
     const y0 = e.y - (e.kind === 'boss' ? 120 : e.kind && e.kind !== 'wizard' ? 40 : 56);
-    if (st.burn && Math.random() < 0.3) part(e.x + (Math.random() - 0.5) * 20, e.y - 20, { vy: -60, life: 0.5, max: 0.5, size: 3, color: '#ff9a4a' });
-    if (st.poison && Math.random() < 0.25) part(e.x + (Math.random() - 0.5) * 20, e.y - 16, { vy: -30, life: 0.7, max: 0.7, size: 3, color: '#a7e05f', add: false });
+    if (st.burn && Math.random() < 0.3 * EMIT) part(e.x + (Math.random() - 0.5) * 20, e.y - 20, { vy: -60, life: 0.5, max: 0.5, size: 3, color: '#ff9a4a' });
+    if (st.poison && Math.random() < 0.25 * EMIT) part(e.x + (Math.random() - 0.5) * 20, e.y - 16, { vy: -30, life: 0.7, max: 0.7, size: 3, color: '#a7e05f', add: false });
     if (st.slow) { c.globalAlpha = 0.5; ell(c, e.x, e.y + 2, (e.r || 16) + 8, 6, 'rgba(150,230,255,0.6)'); c.globalAlpha = 1; }
     if (st.root) {
       for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; line(c, [[e.x + Math.cos(a) * 18, e.y + Math.sin(a) * 6], [e.x + Math.cos(a) * 10, e.y - 18 + Math.sin(a + t) * 3]], '#6fbf5a', 3); }
@@ -1897,7 +1936,7 @@
       glow(c, e.x, e.y - 24, 34, 'rgba(255,230,150,0.25)');
       c.restore();
     }
-    if (st.hot && Math.random() < 0.2) part(e.x + (Math.random() - 0.5) * 24, e.y - 10, { vy: -50, life: 0.6, max: 0.6, size: 3, color: '#b4f06e' });
+    if (st.hot && Math.random() < 0.2 * EMIT) part(e.x + (Math.random() - 0.5) * 24, e.y - 10, { vy: -50, life: 0.6, max: 0.6, size: 3, color: '#b4f06e' });
   }
 
   function hpBar(c, x, y, w, hp, max, col, shield = 0) {
@@ -1926,13 +1965,13 @@
     const a = Math.atan2(s.vy, s.vx);
     const fxi = ART.img[SHOT_ART[s.fx]];
     if (fxi) { // painted bolt (vfx.png), drawn additively; its head sits on the projectile
-      glow(c, s.x, s.y, s.r * 2.4, hexA(col, 0.45));
+      glowRGB(c, s.x, s.y, s.r * 2.4, hexRGB(col), 0.45);
       const w = s.r * (s.fx === 'sol' ? 13 : 10), h = w * fxi.height / fxi.width;
       c.save(); c.translate(s.x, s.y); c.rotate(a); c.drawImage(fxi, -w * 0.86, -h / 2, w, h); c.restore();
       c.globalCompositeOperation = 'source-over';
       return;
     }
-    glow(c, s.x, s.y, s.r * 3.2, hexA(col, 0.65));
+    glowRGB(c, s.x, s.y, s.r * 3.2, hexRGB(col), 0.65);
     c.globalCompositeOperation = 'source-over';
     c.save(); c.translate(s.x, s.y); c.rotate(a);
     if (s.fx === 'frost') { poly(c, [[10, 0], [-6, -4], [-10, 0], [-6, 4]], '#e6fbff', '#7fe3ff', 1); }
@@ -1988,7 +2027,7 @@
     } else if (z.kind === 'blizzard') {
       c.beginPath(); c.ellipse(z.x, z.y, z.r, z.r * 0.62, 0, 0, TAU);
       c.fillStyle = 'rgba(170,230,255,0.18)'; c.fill(); c.strokeStyle = 'rgba(200,245,255,0.6)'; c.lineWidth = 2; c.stroke();
-      if (inView(z.x, z.y, z.r)) for (let i = 0; i < 3; i++) if (Math.random() < 0.8) part(z.x + (Math.random() - 0.5) * z.r * 2, z.y - 60 + (Math.random() - 0.5) * z.r, { vx: -40, vy: 90, life: 0.8, max: 0.8, size: 2.5, color: '#f0fbff', add: false });
+      if (inView(z.x, z.y, z.r)) for (let i = 0; i < 3; i++) if (Math.random() < 0.8 * EMIT) part(z.x + (Math.random() - 0.5) * z.r * 2, z.y - 60 + (Math.random() - 0.5) * z.r, { vx: -40, vy: 90, life: 0.8, max: 0.8, size: 2.5, color: '#f0fbff', add: false });
     } else if (z.kind === 'rift') {
       c.globalCompositeOperation = 'lighter';
       for (let i = 0; i < 3; i++) {
@@ -2025,8 +2064,8 @@
     c.translate(f.x, f.y);
     if (f.state === 'flying') {
       const im = el != null && ART.img['flask-' + FLASK_EL[el]];
-      c.save(); c.globalCompositeOperation = 'lighter'; glow(c, 0, 0, 18, `rgba(${rgb},0.55)`); c.restore();
-      if (!fx.reduced && Math.random() < 0.5) part(f.x + (Math.random() - 0.5) * 8, f.y + (Math.random() - 0.5) * 8, { vy: 10, life: 0.35, max: 0.35, size: 2.2, color: `rgb(${rgb})` });
+      c.save(); c.globalCompositeOperation = 'lighter'; glowRGB(c, 0, 0, 18, rgb, 0.55); c.restore();
+      if (!fx.reduced && Math.random() < 0.5 * EMIT) part(f.x + (Math.random() - 0.5) * 8, f.y + (Math.random() - 0.5) * 8, { vy: 10, life: 0.35, max: 0.35, size: 2.2, color: `rgb(${rgb})` });
       c.rotate(t * 12);
       if (im) { const h = 26, w = (h * im.width) / im.height; c.drawImage(im, -w / 2, -h * 0.58, w, h); }
       else {
@@ -2039,7 +2078,7 @@
       const k = (t * 1.6) % 1;
       for (let i = 0; i < 3; i++) {
         const a = t * 3 + (i / 3) * TAU;
-        glow(c, Math.cos(a) * 22, Math.sin(a) * 10, 12, `rgba(${rgb},0.8)`);
+        glowRGB(c, Math.cos(a) * 22, Math.sin(a) * 10, 12, rgb, 0.8);
       }
       c.beginPath(); c.ellipse(0, 14, 30 * (0.5 + k), 12 * (0.5 + k), 0, 0, TAU); c.strokeStyle = `rgba(${rgb},${1 - k})`; c.lineWidth = 2; c.stroke();
       c.globalCompositeOperation = 'source-over';
@@ -2049,7 +2088,7 @@
         c.globalCompositeOperation = 'lighter';
         for (let i = 0; i < 5; i++) {
           const ph = (t * 0.7 + i / 5) % 1;
-          glow(c, Math.sin(t * 2 + i * 1.7) * 6, -8 - ph * 46, 7 * (1 - ph) + 2, `rgba(190,130,255,${0.55 * (1 - ph)})`);
+          glowRGB(c, Math.sin(t * 2 + i * 1.7) * 6, -8 - ph * 46, 7 * (1 - ph) + 2, '190,130,255', 0.55 * (1 - ph));
         }
         c.globalCompositeOperation = 'source-over';
         const prog = Math.min(1, (f.wait || 0) / 60);
@@ -2139,7 +2178,7 @@
       gr.addColorStop(0, `rgba(150,255,240,${active ? 0.4 : 0.22})`); gr.addColorStop(1, 'rgba(150,255,240,0)');
       c.fillStyle = gr; c.beginPath(); c.ellipse(0, -ch / 2, 30, ch / 2, 0, 0, TAU); c.fill();
       c.restore();
-      if (inView(p.x, p.y, 60) && Math.random() < (active ? 0.9 : 0.4)) part(p.x + (Math.random() - 0.5) * 70, p.y - 14, { vy: active ? -160 : -70, life: 1, max: 1, size: 2.5, color: '#bff6ff', kind: active ? 'spark' : 'dot' });
+      if (inView(p.x, p.y, 60) && Math.random() < (active ? 0.9 : 0.4) * EMIT) part(p.x + (Math.random() - 0.5) * 70, p.y - 14, { vy: active ? -160 : -70, life: 1, max: 1, size: 2.5, color: '#bff6ff', kind: active ? 'spark' : 'dot' });
       return;
     }
     if (open) {
@@ -2155,7 +2194,7 @@
       }
       ell(c, 0, 0, 16, 22, 'rgba(230,255,255,0.75)');
       c.restore();
-      if (inView(p.x, p.y, 60) && Math.random() < (active ? 0.9 : 0.4)) part(p.x + (Math.random() - 0.5) * 80, p.y - 10, { vy: active ? -160 : -70, life: 1, max: 1, size: 2.5, color: '#bff6ff', kind: active ? 'spark' : 'dot' });
+      if (inView(p.x, p.y, 60) && Math.random() < (active ? 0.9 : 0.4) * EMIT) part(p.x + (Math.random() - 0.5) * 80, p.y - 10, { vy: active ? -160 : -70, life: 1, max: 1, size: 2.5, color: '#bff6ff', kind: active ? 'spark' : 'dot' });
     } else {
       c.save(); c.globalAlpha = 0.5;
       c.beginPath(); c.ellipse(p.x, p.y - 30, 34, 26, 0, 0, TAU); c.strokeStyle = 'rgba(150,180,200,0.4)'; c.setLineDash([5, 7]); c.lineWidth = 2; c.stroke(); c.setLineDash([]);
@@ -2168,7 +2207,8 @@
   // falloff sprite and scaled up: lighting is soft, so the lower resolution is invisible.
   let lightCanvas = null, lightHole = null;
   const LIGHT_RES = 0.5;
-  function lighting(c, lights, w, h, cam, phase, t) {
+  // shakeX/shakeY: this frame's screen shake (device px), so the light pools move with the shaken world
+  function lighting(c, lights, w, h, cam, phase, t, shakeX = 0, shakeY = 0) {
     const lw = Math.max(1, Math.ceil(w * LIGHT_RES)), lh = Math.max(1, Math.ceil(h * LIGHT_RES));
     if (!lightCanvas || lightCanvas.width !== lw || lightCanvas.height !== lh) lightCanvas = mk(lw, lh);
     if (!lightHole) {
@@ -2183,9 +2223,9 @@
     const dark = phase === 'panic' ? 'rgba(30,8,40,0.5)' : phase === 'boss' || phase === 'extract' ? 'rgba(12,14,40,0.42)' : 'rgba(10,18,42,0.34)';
     l.fillStyle = dark; l.fillRect(0, 0, lw, lh);
     l.globalCompositeOperation = 'destination-out';
-    const z = cam.z * LIGHT_RES;
+    const z = cam.z * LIGHT_RES, offX = lw / 2 + shakeX * LIGHT_RES, offY = lh / 2 + shakeY * LIGHT_RES;
     for (const L of lights) {
-      const sx = (L.x - cam.x) * z + lw / 2, sy = (L.y - cam.y) * z + lh / 2, r = L.r * z;
+      const sx = (L.x - cam.x) * z + offX, sy = (L.y - cam.y) * z + offY, r = L.r * z;
       if (sx < -r || sy < -r || sx > lw + r || sy > lh + r) continue;
       l.globalAlpha = L.a || 0.9;
       l.drawImage(lightHole, sx - r, sy - r, r * 2, r * 2);
@@ -2198,7 +2238,17 @@
 
   // --------------------------------------------------------------- render --
   const visibleBounds = { x0: 0, y0: 0, x1: 0, y1: 0 };
+  let VIG = null; // cached low-HP vignette gradient {g, w, h}
   function inView(x, y, pad = 120) { return x > visibleBounds.x0 - pad && x < visibleBounds.x1 + pad && y > visibleBounds.y0 - pad && y < visibleBounds.y1 + pad * 2; }
+  /** does the world box [x0,x1] x [y0,y1] touch the view? */
+  function boxInView(x0, y0, x1, y1) { return x1 > visibleBounds.x0 && x0 < visibleBounds.x1 && y1 > visibleBounds.y0 && y0 < visibleBounds.y1; }
+  // how far a zone / telegraph reaches from its centre, so the whole shape is culled only when off screen
+  // (the meteor falls in from 500 up and 120 to the right; a rock telegraph drops from 230 up)
+  const zoneReach = (z) => (z.r || 0) + (z.kind === 'meteor' ? 560 : 100);
+  const tgReach = (tg) => Math.max(tg.r || 0, (tg.len || 0) + (tg.w || 0)) + (tg.rock ? 260 : 40);
+  // obstacle kind -> sprite, and how tall it stands (actors behind it make it see-through)
+  const OBST_SPRITE = { pillar: 'pillar', column: 'column', brokenColumn: 'brokenColumn', wall: 'wall', shrine: 'shrine', crystalBig: 'crystalBig', cauldron: 'cauldron', standingStone: 'standingStone', boulder: 'boulder', giantMushroom: 'giantMushroom', deadTree: 'deadTree', rock: 'rock' };
+  const OBST_TALL = { pillar: 120, column: 110, shrine: 90, crystalBig: 100, giantMushroom: 110, deadTree: 110, standingStone: 70, boulder: 60 };
 
   /**
    * Renders one frame.
@@ -2208,6 +2258,9 @@
     const { snap, cam, w, h, t, me } = frame;
     if (!ground) { buildSprites(); buildGround(); buildOuter(); ART.groundDirty = false; } else if (ART.groundDirty) { ART.groundDirty = false; buildGround(); buildOuter(); }
     pruneTrails(t);
+    // frame time for the per-frame random emitters (see EMIT); 1/60 on the first frame
+    const fdt = lastRenderT == null ? 1 / 60 : Math.min(0.1, Math.max(0, t - lastRenderT));
+    lastRenderT = t; EMIT = fdt * 60;
     const shakeOn = frame.settings.shake && !fx.reduced;
     const shakeX = shakeOn ? (Math.random() - 0.5) * fx.shake * 16 : 0;
     const shakeY = shakeOn ? (Math.random() - 0.5) * fx.shake * 16 : 0;
@@ -2215,13 +2268,22 @@
     c.fillStyle = '#10261d'; c.fillRect(0, 0, w, h);
     BASE.z = cam.z; BASE.ox = w / 2 - cam.x * cam.z + shakeX; BASE.oy = h / 2 - cam.y * cam.z + shakeY;
     c.setTransform(cam.z, 0, 0, cam.z, BASE.ox, BASE.oy);
-    visibleBounds.x0 = cam.x - w / 2 / cam.z; visibleBounds.x1 = cam.x + w / 2 / cam.z;
-    visibleBounds.y0 = cam.y - h / 2 / cam.z; visibleBounds.y1 = cam.y + h / 2 / cam.z;
+    // the world rect actually on screen: the shake moves the world by shakeX/shakeY device px
+    visibleBounds.x0 = cam.x - w / 2 / cam.z - shakeX / cam.z; visibleBounds.x1 = cam.x + w / 2 / cam.z - shakeX / cam.z;
+    visibleBounds.y0 = cam.y - h / 2 / cam.z - shakeY / cam.z; visibleBounds.y1 = cam.y + h / 2 / cam.z - shakeY / cam.z;
     // outer forest floor, then the playable ground on top
     if (outer && (visibleBounds.x0 < 0 || visibleBounds.y0 < 0 || visibleBounds.x1 > W || visibleBounds.y1 > H)) {
       const M = World.OUTER;
       const ox0 = Math.max(-M, visibleBounds.x0), oy0 = Math.max(-M, visibleBounds.y0), ox1 = Math.min(W + M, visibleBounds.x1), oy1 = Math.min(H + M, visibleBounds.y1);
-      if (ox1 > ox0 && oy1 > oy0) c.drawImage(outer, (ox0 + M) * OS, (oy0 + M) * OS, (ox1 - ox0) * OS, (oy1 - oy0) * OS, ox0, oy0, ox1 - ox0, oy1 - oy0);
+      // only the strips outside the map (the opaque ground covers the rest); each reaches e units under the
+      // ground's edge (at least 2 device px), so the ground's anti-aliased border still blends over forest floor
+      const e = Math.max(1, 2 / cam.z);
+      const strip = (x0, y0, x1, y1) => { if (x1 > x0 && y1 > y0) c.drawImage(outer, (x0 + M) * OS, (y0 + M) * OS, (x1 - x0) * OS, (y1 - y0) * OS, x0, y0, x1 - x0, y1 - y0); };
+      if (oy0 < 0) strip(ox0, oy0, ox1, Math.min(oy1, e)); // top, corners included
+      if (oy1 > H) strip(ox0, Math.max(oy0, H - e), ox1, oy1); // bottom, corners included
+      const my0 = Math.max(oy0, 0), my1 = Math.min(oy1, H);
+      if (ox0 < 0) strip(ox0, my0, Math.min(ox1, e), my1); // left
+      if (ox1 > W) strip(Math.max(ox0, W - e), my0, ox1, my1); // right
     }
     // ground
     const sx0 = Math.max(0, visibleBounds.x0), sy0 = Math.max(0, visibleBounds.y0);
@@ -2237,15 +2299,15 @@
       } else blit(c, 'bridge', b.x, b.y, 1, 1, b.angle);
     }
     // bog bubbles
-    if (inView(World.BOG.x, World.BOG.y, 220) && Math.random() < 0.3) {
+    if (inView(World.BOG.x, World.BOG.y, 220) && Math.random() < 0.3 * EMIT) {
       const a = Math.random() * TAU, d = Math.random();
       part(World.BOG.x + Math.cos(a) * World.BOG.rx * d * 0.8, World.BOG.y + Math.sin(a) * World.BOG.ry * d * 0.8, { kind: 'ring', r0: 2, r1: 9, life: 0.8, max: 0.8, color: 'rgba(170,200,90,0.6)', add: false, w: 1.5 });
     }
     // flat items: zones/telegraphs/thorn hazards/portal bases
     const portalsOpen = snap.phase === 'extract' || snap.phase === 'panic';
     for (const th of World.THORNS) if (inView(th.x, th.y)) blit(c, 'thorn', th.x, th.y, 1, snap.thorns && snap.thorns[th.id] === 0 ? 0.35 : 1);
-    for (const z of snap.zones) drawZone(c, z, t, me);
-    for (const tg of snap.telegraphs) drawTelegraph(c, tg, t);
+    for (const z of snap.zones) if (inView(z.x, z.y, zoneReach(z))) drawZone(c, z, t, me);
+    for (const tg of snap.telegraphs) if (inView(tg.x, tg.y, tgReach(tg))) drawTelegraph(c, tg, t);
     for (const pp of World.PORTALS) if (inView(pp.x, pp.y)) drawPortal(c, pp, portalsOpen, t, snap.players.some((p) => p.extracting > 0 && p.x != null && Math.hypot(p.x - pp.x, p.y - pp.y) < 100));
     // cauldron glow pools
     for (const cd of World.CAULDRONS) if (inView(cd.x, cd.y)) { c.save(); c.globalCompositeOperation = 'lighter'; glow(c, cd.x, cd.y - 20, 110, 'rgba(90,240,170,0.18)'); c.restore(); }
@@ -2271,19 +2333,34 @@
     for (const f of FALLEN) if (inView(f.p.x, f.p.y)) list.push({ y: f.p.y - 1, f, k: 'fallen' });
     trackDeaths(snap.monsters, t);
     bakeQueued(fx.reduced ? 1 : 2);
-    for (const k of CORPSES) list.push({ y: k.y, cp: k, k: 'corpse' });
+    // corpses: finished ones are dropped here (also those that dissolved off screen), visible ones drawn
+    let nCorpse = 0;
+    for (const k of CORPSES) {
+      if ((t - k.t0) / k.dur >= 1) continue;
+      CORPSES[nCorpse++] = k;
+      if (inView(k.x, k.y, 260)) list.push({ y: k.y, cp: k, k: 'corpse' });
+    }
+    CORPSES.length = nCorpse;
     list.sort((a, b) => a.y - b.y);
 
     const mePl = snap.players[me];
     const actors = snap.players.filter((p) => p.alive && !p.extracted && p.x != null).concat(snap.monsters.filter((m) => m.alive));
     const behind = (x, y, wdt, hgt) => actors.some((e) => Math.abs(e.x - x) < wdt && e.y < y - 4 && e.y > y - hgt);
 
-    // dash afterimages
-    for (const p of snap.players) if (p.dashT > 0 && p.alive && !p.concealed && p.x != null && GHOSTS.length < 48) GHOSTS.push({ p: Object.assign({}, p, { dashT: 0, hurtT: 0 }), life: 0.28 });
+    // dash afterimages: at most one per wizard every 1/60 s (every frame at 60 fps), aged by real time; a
+    // ghost is born one 60 fps frame old, as when it was aged by 1/60 per frame before its first draw
+    for (const p of snap.players) {
+      if (!(p.dashT > 0 && p.alive && !p.concealed && p.x != null) || GHOSTS.length >= 48) continue;
+      const next = GHOST_NEXT.get(p.id);
+      if (next != null && t < next - 0.004) continue; // a few ms early is fine: frame times jitter
+      GHOST_NEXT.set(p.id, next != null && t - next < 1 / 60 ? next + 1 / 60 : t + 1 / 60);
+      GHOSTS.push({ p: Object.assign({}, p, { dashT: 0, hurtT: 0 }), t0: t - 1 / 60 });
+    }
     for (let i = GHOSTS.length - 1; i >= 0; i--) {
-      const gh = GHOSTS[i]; gh.life -= 1 / 60;
-      if (gh.life <= 0) { GHOSTS.splice(i, 1); continue; }
-      drawWizard(c, gh.p, t, { ghost: (gh.life / 0.28) * 0.35 });
+      const gh = GHOSTS[i], life = 0.28 - (t - gh.t0);
+      if (life <= 0) { GHOSTS.splice(i, 1); continue; }
+      if (!inView(gh.p.x, gh.p.y)) continue;
+      drawWizard(c, gh.p, t, { ghost: (life / 0.28) * 0.35 });
     }
     // ground shadows for every actor first, so no shadow ever lies on top of another character
     for (const it of list) {
@@ -2320,12 +2397,11 @@
         }
         case 'obst': {
           const o = it.o;
-          const map = { pillar: 'pillar', column: 'column', brokenColumn: 'brokenColumn', wall: 'wall', shrine: 'shrine', crystalBig: 'crystalBig', cauldron: 'cauldron', standingStone: 'standingStone', boulder: 'boulder', giantMushroom: 'giantMushroom', deadTree: 'deadTree', rock: 'rock' };
-          const tall = { pillar: 120, column: 110, shrine: 90, crystalBig: 100, giantMushroom: 110, deadTree: 110, standingStone: 70, boulder: 60 }[o.kind] || 50;
+          const tall = OBST_TALL[o.kind] || 50;
           const a = behind(o.x, o.y, o.r + 14, tall) ? 0.45 : 1;
-          blit(c, map[o.kind] || 'rock', o.x, o.y, 1, a);
+          blit(c, OBST_SPRITE[o.kind] || 'rock', o.x, o.y, 1, a);
           if (o.kind === 'cauldron') {
-            for (let i = 0; i < 2; i++) if (Math.random() < 0.15) part(o.x + (Math.random() - 0.5) * 50, o.y - 52, { vy: -40, life: 0.9, max: 0.9, size: 4, color: '#7dffbf' });
+            for (let i = 0; i < 2; i++) if (Math.random() < 0.15 * EMIT) part(o.x + (Math.random() - 0.5) * 50, o.y - 52, { vy: -40, life: 0.9, max: 0.9, size: 4, color: '#7dffbf' });
           }
           if (o.kind === 'shrine') {
             const bob = Math.sin(t * 2) * 4;
@@ -2349,9 +2425,9 @@
           if (!open) {
             const pulse = 0.5 + 0.5 * Math.sin(t * 3 + ch.id);
             c.save(); c.globalCompositeOperation = 'lighter';
-            glow(c, ch.x, ch.y - 10, (ch.hidden ? 48 : 36) + pulse * 8, `rgba(255,215,110,${0.28 + pulse * 0.18})`);
+            glowRGB(c, ch.x, ch.y - 10, (ch.hidden ? 48 : 36) + pulse * 8, '255,215,110', 0.28 + pulse * 0.18);
             c.restore();
-            if (Math.random() < 0.04 && !fx.reduced) part(ch.x + (Math.random() - 0.5) * 34, ch.y - 10 - Math.random() * 24, { kind: 'star', vy: -26, life: 0.8, max: 0.8, size: 2.2, color: '#fff2b8' });
+            if (Math.random() < 0.04 * EMIT && !fx.reduced) part(ch.x + (Math.random() - 0.5) * 34, ch.y - 10 - Math.random() * 24, { kind: 'star', vy: -26, life: 0.8, max: 0.8, size: 2.2, color: '#fff2b8' });
             // tiny anticipation wobble
             const wob = Math.sin(t * 9 + ch.id) * (pulse > 0.92 ? 0.05 : 0);
             blit(c, 'chest', ch.x, ch.y, 1, 1, wob);
@@ -2365,7 +2441,7 @@
             const gr = c.createLinearGradient(ch.x, ch.y - 10, ch.x, ch.y - 10 - bh);
             gr.addColorStop(0, `rgba(255,225,140,${ba})`); gr.addColorStop(1, 'rgba(255,225,140,0)');
             c.fillStyle = gr; c.fillRect(ch.x - 16, ch.y - 10 - bh, 32, bh);
-            glow(c, ch.x, ch.y - 14, 50, `rgba(255,220,130,${ba})`);
+            glowRGB(c, ch.x, ch.y - 14, 50, '255,220,130', ba);
             c.restore();
             const lt = Math.min(since, 0.9);
             const ly = ch.y - 24 - 220 * lt + 420 * lt * lt, lx = ch.x + 40 * lt;
@@ -2412,7 +2488,7 @@
           if (p.extracting > 0) {
             // portal swirl: converging motes + runic progress ring
             c.save(); c.globalCompositeOperation = 'lighter';
-            glow(c, p.x, p.y - 30, 50 + p.extracting * 40, `rgba(190,246,255,${0.25 + p.extracting * 0.35})`);
+            glowRGB(c, p.x, p.y - 30, 50 + p.extracting * 40, '190,246,255', 0.25 + p.extracting * 0.35);
             for (let i = 0; i < 10; i++) {
               const a = t * (3 + p.extracting * 6) + (i / 10) * TAU, rr = 70 * (1 - ((t * 1.5 + i / 10) % 1));
               ell(c, p.x + Math.cos(a) * rr, p.y - 30 + Math.sin(a) * rr * 0.6, 2.4, 2.4, '#e8fdff');
@@ -2433,7 +2509,7 @@
       }
     }
     // flasks + shots above props
-    for (const f of snap.flasks) drawFlask(c, f, t);
+    for (const f of snap.flasks) if (inView(f.x, f.y, 100)) drawFlask(c, f, t);
     for (const s of snap.shots) if (inView(s.x, s.y)) drawShot(c, s, t);
     drawParticles(c, false);
     c.save(); c.globalCompositeOperation = 'lighter'; drawParticles(c, true); c.restore();
@@ -2456,13 +2532,13 @@
     for (const z of snap.zones) lights.push({ x: z.x, y: z.y, r: z.r * 1.4, a: 0.7 });
     for (const q of snap.pickups) if (q.herb && inView(q.x, q.y)) lights.push({ x: q.x, y: q.y - 12, r: 80, a: 0.75 }); // herbs light their spot
     lights.push({ x: CX, y: CY, r: 200, a: 0.5 });
-    lighting(c, lights, w, h, cam, snap.phase, t);
+    lighting(c, lights, w, h, cam, snap.phase, t, shakeX, shakeY);
 
     BASE.z = cam.z; BASE.ox = w / 2 - cam.x * cam.z + shakeX; BASE.oy = h / 2 - cam.y * cam.z + shakeY;
     c.setTransform(cam.z, 0, 0, cam.z, BASE.ox, BASE.oy);
     // additive glows on top of lighting for magic sources
     c.save(); c.globalCompositeOperation = 'lighter';
-    for (const s of snap.shots) if (inView(s.x, s.y)) glow(c, s.x, s.y, 26, hexA(FX_COLORS[s.fx] || '#ffffff', 0.35));
+    for (const s of snap.shots) if (inView(s.x, s.y)) glowRGB(c, s.x, s.y, 26, hexRGB(FX_COLORS[s.fx] || '#ffffff'), 0.35);
     for (const d of World.DECOR) if (d.kind === 'crystal' && inView(d.x, d.y)) glowRGB(c, d.x, d.y - 12, 22, '140,240,230', 0.22);
     for (const q of snap.pickups) if (q.herb && inView(q.x, q.y)) { // a breathing halo above the darkness, so herbs call you over
       const p = 0.5 + 0.5 * Math.sin(t * 3.2 + q.id * 1.7);
@@ -2480,9 +2556,14 @@
       const danger = 1 - mePl.hp / (mePl.maxHp * 0.3);
       const beat = Math.pow(Math.max(0, Math.sin(t * 7.2)), 6);
       const a = 0.25 + danger * 0.3 + beat * (fx.reduced ? 0 : 0.2);
-      const vg = c.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.3, w / 2, h / 2, Math.max(w, h) * 0.72);
-      vg.addColorStop(0, 'rgba(120,0,10,0)'); vg.addColorStop(1, `rgba(150,0,16,${a})`);
-      c.fillStyle = vg; c.fillRect(0, 0, w, h);
+      // one gradient per canvas size with a full-alpha outer stop, faded by globalAlpha: the inner stop is
+      // transparent, so this equals an outer stop of alpha a (premultiplied or not)
+      if (!VIG || VIG.w !== w || VIG.h !== h) {
+        const g = c.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.3, w / 2, h / 2, Math.max(w, h) * 0.72);
+        g.addColorStop(0, 'rgba(120,0,10,0)'); g.addColorStop(1, 'rgba(150,0,16,1)');
+        VIG = { g, w, h };
+      }
+      c.globalAlpha = Math.max(0, Math.min(1, a)); c.fillStyle = VIG.g; c.fillRect(0, 0, w, h); c.globalAlpha = 1;
     }
     // cinematic letterbox (boss intro)
     if (frame.cinema > 0) {
@@ -2503,13 +2584,16 @@
   // Flow streaks: short bright ripples drifting downstream at different speeds and positions, faster in
   // the middle of the stream than near the banks, like real current.
   const STREAKS = [];
+  let RIVER_BOX = null, WF_GRAD = null; // river bounding box; the waterfall's two constant gradients (world space)
+  const WF_STREAK_COL = [0, 1, 2, 3].map((k) => `rgba(255,255,255,${0.22 + k * 0.08})`);
   function streaksFor(P, n, seed) {
     const r = World.mulberry(seed), L = P[P.length - 1].s, out = [];
     for (let i = 0; i < n; i++) { const u = (r() * 2 - 1) * 0.75; out.push({ u, s0: r() * L, len: 14 + r() * 30, sp: (46 + r() * 22) * (1 - Math.abs(u) * 0.55), a: 0.12 + r() * 0.2, L }); }
     return out;
   }
   function flowLayer(c, P, half, list, t) {
-    c.lineCap = 'round';
+    // one stroke colour, each streak's alpha as globalAlpha (same result as an rgba() string per streak)
+    c.lineCap = 'round'; c.strokeStyle = 'rgb(200,240,240)'; c.lineWidth = 1.6;
     for (const k of list) {
       const s = (k.s0 + t * k.sp) % k.L;
       const [x0, y0] = riverPoint(P, s, k.u, half);
@@ -2518,8 +2602,9 @@
       const [x2, y2] = riverPoint(P, s + k.len, k.u, half);
       const fade = Math.min(1, s / 60, (k.L - s) / 60);
       c.beginPath(); c.moveTo(x0, y0); c.quadraticCurveTo(x1, y1, x2, y2);
-      c.strokeStyle = `rgba(200,240,240,${k.a * fade})`; c.lineWidth = 1.6; c.stroke();
+      c.globalAlpha = k.a * fade; c.stroke();
     }
+    c.globalAlpha = 1;
   }
   function bankFoam(c, P, half, t) {
     c.save(); c.setLineDash([6, 14, 3, 18]); c.lineWidth = 1.8; c.lineJoin = 'round';
@@ -2540,12 +2625,18 @@
   function drawWater(c, t) {
     const RP = World.RIVER_OUT_PATH, half = World.riverHalfAt;
     if (!STREAKS.length) { STREAKS.push(streaksFor(RP, 140, 31), streaksFor(World.STREAM_PATH, 24, 57)); }
+    if (!RIVER_BOX) { // bounding box of the river, for skipping the sheen when it is off screen
+      RIVER_BOX = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+      for (const p of RP) { const h = Math.abs(half(p.s)) + 4; RIVER_BOX.x0 = Math.min(RIVER_BOX.x0, p.x - h); RIVER_BOX.x1 = Math.max(RIVER_BOX.x1, p.x + h); RIVER_BOX.y0 = Math.min(RIVER_BOX.y0, p.y - h); RIVER_BOX.y1 = Math.max(RIVER_BOX.y1, p.y + h); }
+    }
     c.save();
     // a faint moving sheen over the whole surface, so the water never sits still
-    c.globalAlpha = 0.06 + Math.sin(t * 0.7) * 0.025;
-    c.fillStyle = 'rgba(150,215,220,1)';
-    ribbon(c, RP, (p) => half(p.s) - 2); c.fill();
-    c.globalAlpha = 1;
+    if (boxInView(RIVER_BOX.x0, RIVER_BOX.y0, RIVER_BOX.x1, RIVER_BOX.y1)) {
+      c.globalAlpha = 0.06 + Math.sin(t * 0.7) * 0.025;
+      c.fillStyle = 'rgba(150,215,220,1)';
+      ribbon(c, RP, (p) => half(p.s) - 2); c.fill();
+      c.globalAlpha = 1;
+    }
     flowLayer(c, RP, half, STREAKS[0], t);
     bankFoam(c, RP, half, t);
     if (World.OUTER && visibleBounds.y0 < 0) { flowLayer(c, World.STREAM_PATH, () => 18, STREAKS[1], t * 1.4); bankFoam(c, World.STREAM_PATH, () => 18, t * 1.4); }
@@ -2554,15 +2645,19 @@
       const s = (i * 157.3 + t * 20) % RP[RP.length - 1].s, u = Math.sin(i * 12.9) * 0.6;
       const [x, y] = riverPoint(RP, s, u, half);
       const a = Math.max(0, Math.sin(t * 2.3 + i * 1.7));
-      if (a > 0.6 && inView(x, y, 20)) { ell(c, x, y, 3.2, 1.1, `rgba(235,252,255,${(a - 0.6) * 1.6})`); }
+      if (a > 0.6 && inView(x, y, 20)) { c.globalAlpha = (a - 0.6) * 1.6; ell(c, x, y, 3.2, 1.1, 'rgb(235,252,255)'); c.globalAlpha = 1; }
     }
     c.restore();
     const P2 = World.POND;
-    ell(c, P2.x, P2.y, P2.rx * 0.95, P2.ry * 0.92, `rgba(150,215,220,${0.06 + Math.sin(t * 0.7) * 0.025})`);
-    for (let i = 0; i < 3; i++) {
-      const k = (t * 0.4 + i / 3) % 1;
-      c.beginPath(); c.ellipse(P2.x, P2.y - 20, 30 + k * 70, 12 + k * 30, 0, 0, TAU);
-      c.strokeStyle = `rgba(190,240,250,${0.35 * (1 - k)})`; c.lineWidth = 2; c.stroke();
+    // pond sheen and ripples (the ripples reach 100 x 42 around a point 20 above the centre)
+    const pr = Math.max(P2.rx, P2.ry, 110);
+    if (boxInView(P2.x - pr, P2.y - 20 - pr, P2.x + pr, P2.y + pr)) {
+      ell(c, P2.x, P2.y, P2.rx * 0.95, P2.ry * 0.92, `rgba(150,215,220,${0.06 + Math.sin(t * 0.7) * 0.025})`);
+      for (let i = 0; i < 3; i++) {
+        const k = (t * 0.4 + i / 3) % 1;
+        c.beginPath(); c.ellipse(P2.x, P2.y - 20, 30 + k * 70, 12 + k * 30, 0, 0, TAU);
+        c.strokeStyle = `rgba(190,240,250,${0.35 * (1 - k)})`; c.lineWidth = 2; c.stroke();
+      }
     }
     // waterfall: a curved, shaded sheet from the rock lip into the pond, with foam where it lands
     const WF = World.WATERFALL, top = -4, bot = P2.y - P2.ry * 0.5, hw = WF.w / 2 - 8;
@@ -2574,47 +2669,52 @@
       c.lineTo(WF.x + hw + 12, bot);
       c.bezierCurveTo(WF.x + hw + 2, bot - 22, WF.x + hw + 4, top + 24, WF.x + hw, top);
       c.closePath();
-      const g = c.createLinearGradient(0, top, 0, bot);
-      g.addColorStop(0, 'rgba(120,200,220,0.82)'); g.addColorStop(0.5, 'rgba(90,170,200,0.72)'); g.addColorStop(1, 'rgba(220,246,252,0.88)');
-      c.fillStyle = g; c.fill();
+      if (!WF_GRAD) { // world-space gradients with fixed stops: built once, valid under any camera transform
+        const g = c.createLinearGradient(0, top, 0, bot);
+        g.addColorStop(0, 'rgba(120,200,220,0.82)'); g.addColorStop(0.5, 'rgba(90,170,200,0.72)'); g.addColorStop(1, 'rgba(220,246,252,0.88)');
+        const sg = c.createLinearGradient(WF.x - hw - 12, 0, WF.x + hw + 12, 0);
+        sg.addColorStop(0, 'rgba(8,40,60,0.45)'); sg.addColorStop(0.22, 'rgba(8,40,60,0)'); sg.addColorStop(0.7, 'rgba(255,255,255,0.08)'); sg.addColorStop(1, 'rgba(8,40,60,0.4)');
+        WF_GRAD = { g, sg };
+      }
+      c.fillStyle = WF_GRAD.g; c.fill();
       c.clip();
-      const sg = c.createLinearGradient(WF.x - hw - 12, 0, WF.x + hw + 12, 0);
-      sg.addColorStop(0, 'rgba(8,40,60,0.45)'); sg.addColorStop(0.22, 'rgba(8,40,60,0)'); sg.addColorStop(0.7, 'rgba(255,255,255,0.08)'); sg.addColorStop(1, 'rgba(8,40,60,0.4)');
-      c.fillStyle = sg; c.fillRect(WF.x - hw - 14, top, hw * 2 + 28, bot - top);
+      c.fillStyle = WF_GRAD.sg; c.fillRect(WF.x - hw - 14, top, hw * 2 + 28, bot - top);
       for (let i = 0; i < 13; i++) {
         const x = WF.x - hw + 4 + i * ((hw * 2 - 8) / 12) + Math.sin(i * 7.1) * 2, sp = 150 + (i * 37) % 60, off = (t * sp + i * 41) % 70;
-        for (let yy = top - 70 + off; yy < bot; yy += 70) line(c, [[x, yy], [x + 0.5, yy + 26 + (i % 3) * 6]], `rgba(255,255,255,${0.22 + (i % 4) * 0.08})`, 1.6 + (i % 2));
+        for (let yy = top - 70 + off; yy < bot; yy += 70) line(c, [[x, yy], [x + 0.5, yy + 26 + (i % 3) * 6]], WF_STREAK_COL[i % 4], 1.6 + (i % 2));
       }
       c.restore();
       line(c, [[WF.x - hw + 4, top + 2], [WF.x + hw - 4, top + 2]], 'rgba(235,252,255,0.35)', 2); // water curling over the lip
       for (let i = 0; i < 4; i++) { // spray mist rising where the falls hit the pond
         const k = (t * 0.25 + i / 4) % 1;
-        glow(c, WF.x + Math.sin(i * 2.4 + t * 0.6) * hw * 0.6, bot - k * 40, 46 + k * 30, `rgba(220,244,250,${0.22 * (1 - k)})`);
+        glowRGB(c, WF.x + Math.sin(i * 2.4 + t * 0.6) * hw * 0.6, bot - k * 40, 46 + k * 30, '220,244,250', 0.22 * (1 - k));
       }
       for (let i = 0; i < 5; i++) { // foam
         const k = (t * 0.9 + i / 5) % 1, fx = WF.x + (i - 2) * hw * 0.42;
-        ell(c, fx, bot + 2 + k * 6, 16 + k * 14, 6 + k * 4, `rgba(240,252,255,${0.55 * (1 - k)})`);
+        c.globalAlpha = 0.55 * (1 - k); ell(c, fx, bot + 2 + k * 6, 16 + k * 14, 6 + k * 4, 'rgb(240,252,255)');
       }
+      c.globalAlpha = 1;
       ell(c, WF.x, bot + 4, hw + 16, 9, 'rgba(235,250,255,0.35)');
     }
-    if (inView(WF.x, P2.y, 80) && Math.random() < 0.6) part(WF.x + (Math.random() - 0.5) * WF.w * 0.8, P2.y - 30, { vx: (Math.random() - 0.5) * 60, vy: -40 - Math.random() * 40, life: 0.8, max: 0.8, size: 4, color: 'rgba(230,250,255,0.6)', add: false, grav: 60 });
+    if (inView(WF.x, P2.y, 80) && Math.random() < 0.6 * EMIT) part(WF.x + (Math.random() - 0.5) * WF.w * 0.8, P2.y - 30, { vx: (Math.random() - 0.5) * 60, vy: -40 - Math.random() * 40, life: 0.8, max: 0.8, size: 4, color: 'rgba(230,250,255,0.6)', add: false, grav: 60 });
   }
 
   /** Depth haze over the decorative forest: clear at the map edge, deep green-blue toward the far trees. */
   function outerHaze(c) {
     const M = World.OUTER; if (!M) return;
     const b = visibleBounds; if (b.x0 > 0 && b.y0 > 0 && b.x1 < W && b.y1 < H) return;
-    const col = (a) => `rgba(8,24,22,${a})`;
-    const band = (x0, y0, x1, y1, gx0, gy0, gx1, gy1) => {
-      const g = c.createLinearGradient(gx0, gy0, gx1, gy1);
-      g.addColorStop(0, col(0)); g.addColorStop(0.35, col(0.18)); g.addColorStop(1, col(0.62));
-      c.fillStyle = g; c.fillRect(x0, y0, x1 - x0, y1 - y0);
-    };
-    band(-M, -M, W + M, 0, 0, 0, 0, -M);
-    band(-M, H, W + M, H + M, 0, H, 0, H + M);
-    band(-M, 0, 0, H, 0, 0, -M, 0);
-    band(W, 0, W + M, H, W, 0, W + M, 0);
+    if (!HAZE) { // four world-space bands with fixed gradients, built once
+      const col = (a) => `rgba(8,24,22,${a})`;
+      const band = (x0, y0, x1, y1, gx0, gy0, gx1, gy1) => {
+        const g = c.createLinearGradient(gx0, gy0, gx1, gy1);
+        g.addColorStop(0, col(0)); g.addColorStop(0.35, col(0.18)); g.addColorStop(1, col(0.62));
+        return { x0, y0, x1, y1, g };
+      };
+      HAZE = [band(-M, -M, W + M, 0, 0, 0, 0, -M), band(-M, H, W + M, H + M, 0, H, 0, H + M), band(-M, 0, 0, H, 0, 0, -M, 0), band(W, 0, W + M, H, W, 0, W + M, 0)];
+    }
+    for (const k of HAZE) if (boxInView(k.x0, k.y0, k.x1, k.y1)) { c.fillStyle = k.g; c.fillRect(k.x0, k.y0, k.x1 - k.x0, k.y1 - k.y0); }
   }
+  let HAZE = null;
 
   const flies = [];
   function ambient(c, t) {
@@ -2625,18 +2725,23 @@
       if (!inView(x, y, 20)) continue;
       const a = 0.4 + Math.sin(t * 3 * f.s + f.p) * 0.4;
       if (a <= 0.05) continue;
-      glow(c, x, y, 10, `rgba(220,255,160,${a * 0.6})`);
-      ell(c, x, y, 1.4, 1.4, `rgba(255,255,220,${a})`);
+      glowRGB(c, x, y, 10, '220,255,160', a * 0.6);
+      c.globalAlpha = a; ell(c, x, y, 1.4, 1.4, 'rgb(255,255,220)'); c.globalAlpha = 1;
     }
     c.restore();
     // drifting leaves
-    if (Math.random() < 0.08) part(visibleBounds.x0 + Math.random() * (visibleBounds.x1 - visibleBounds.x0), visibleBounds.y0 - 10, { kind: 'leaf', vx: 20 + Math.random() * 30, vy: 40 + Math.random() * 30, life: 6, max: 6, size: 4, color: Math.random() < 0.5 ? '#7cc36a' : '#d4a050', add: false, drag: 1 });
+    if (Math.random() < 0.08 * EMIT) part(visibleBounds.x0 + Math.random() * (visibleBounds.x1 - visibleBounds.x0), visibleBounds.y0 - 10, { kind: 'leaf', vx: 20 + Math.random() * 30, vy: 40 + Math.random() * 30, life: 6, max: 6, size: 4, color: Math.random() < 0.5 ? '#7cc36a' : '#d4a050', add: false, drag: 1 });
   }
 
   function drawRing(c, r, t) {
     c.save();
     c.beginPath();
-    c.rect(-200, -200, W + 400, H + 400);
+    // tint everything outside the ring: the rect spans the whole view (the camera shows up to ~300 units past
+    // the map edge) and the whole ring, so the even-odd fill never leaves an untinted strip or tints inside
+    const b = visibleBounds;
+    const x0 = Math.min(-200, b.x0, CX - r) - 40, y0 = Math.min(-200, b.y0, CY - r * 0.9) - 40;
+    const x1 = Math.max(W + 200, b.x1, CX + r) + 40, y1 = Math.max(H + 200, b.y1, CY + r * 0.9) + 40;
+    c.rect(x0, y0, x1 - x0, y1 - y0);
     c.ellipse(CX, CY, r, r * 0.9, 0, 0, TAU);
     c.fillStyle = 'rgba(70,20,90,0.36)';
     c.fill('evenodd');
@@ -2685,8 +2790,8 @@
   }
 
   // ---------------------------------------------------- event-driven FX ---
-  const chestOpenAt = {};
-  const GHOSTS = []; // chestId -> fx.t when opened (lid-pop animation)
+  const chestOpenAt = {}; // chestId -> fx.t when opened (lid-pop animation)
+  const GHOSTS = [], GHOST_NEXT = new Map(); // dash afterimages {p, t0}; wizard id -> earliest next spawn time
   // When a wizard kills a wizard, the victim's essence visibly streams into the killer: a gold river of
   // orbs that homes in on them. It shows the rule (kill = take their essence) with no words.
   const STEALS = [];
@@ -2892,5 +2997,20 @@
     c.restore();
   }
 
-  window.Art = { DEBUG, render, updateFX, onEvent, minimap, portrait, drawWizard, drawMonster, fx, FX_COLORS, burst, ring, text, hexA, addShake, hitstop, flash, punch, elementBurst, particleCount: () => nP };
+  /**
+   * Forget everything that belongs to the scene being left: motion trackers (so a wizard does not crossfade from
+   * the menu demo's hero), last-seen monsters and wizards (so demo monsters do not dissolve at match start),
+   * corpses, fallen wizards, dash afterimages, shot trails, boss ward state, essence streams, chest lid timers,
+   * particles, floating text and the shake / flash / hit-stop / slow-mo / zoom punch. Baked art is kept.
+   * Call on every switch between the menu demo and a match (both ways), before the first frame of the new scene.
+   */
+  function reset() {
+    MOTION.clear(); LAST_MON.clear(); LAST_WIZ.clear(); BOSS_FX.clear(); trails.clear(); GHOST_NEXT.clear();
+    CORPSES.length = 0; FALLEN.length = 0; GHOSTS.length = 0; STEALS.length = 0; TEXTS.length = 0;
+    for (const k of Object.keys(chestOpenAt)) delete chestOpenAt[k];
+    nP = 0;
+    fx.shake = 0; fx.flash = 0; fx.hitstop = 0; fx.slowmo = 0; fx.zoomPunch = 0;
+  }
+
+  window.Art = { DEBUG, render, updateFX, onEvent, minimap, portrait, drawWizard, drawMonster, fx, FX_COLORS, burst, ring, text, hexA, addShake, hitstop, flash, punch, elementBurst, reset, prewarm, particleCount: () => nP };
 })();

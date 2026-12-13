@@ -29,8 +29,15 @@ function readBody(req) {
   });
 }
 
+/** Host names compare without scheme, path, default port, trailing dot or case. */
+function normHost(h) {
+  return String(h || '').trim().toLowerCase().replace(/^[a-z][a-z0-9+.-]*:\/\//, '').replace(/\/.*$/, '').replace(/:(443|80)$/, '').replace(/\.$/, '');
+}
+
 function install(app) {
-  const log = (...a) => { if (app.cfg.log) console.log(new Date().toISOString(), '[chain]', ...a); };
+  // every log line passes the server's redact(): no RPC key or attestor key ever reaches the logs
+  const redact = typeof app.redact === 'function' ? app.redact : require('./server.cjs').redact;
+  const log = (...a) => { if (app.cfg.log) console.log(new Date().toISOString(), '[chain]', ...a.map(redact)); };
   const path = require('node:path');
   const Arena = require('../web/engine.js');
   const profiles = require('./profiles.cjs').createProfileStore(
@@ -46,7 +53,34 @@ function install(app) {
     reports[rep.realmId.toLowerCase()] = { ...rep, at: Date.now() };
     const ids = Object.keys(reports).sort((a, b) => reports[b].at - reports[a].at);
     for (const id of ids.slice(300)) delete reports[id];
-    try { fs.mkdirSync(path.dirname(reportsFile), { recursive: true }); fs.writeFileSync(reportsFile, JSON.stringify(reports)); } catch (e) { log('could not save reports', e.message); }
+    try {
+      // write a temporary file and rename it, so a crash mid-write never leaves a truncated reports.json
+      fs.mkdirSync(path.dirname(reportsFile), { recursive: true });
+      const tmp = reportsFile + '.tmp';
+      fs.writeFileSync(tmp, JSON.stringify(reports));
+      fs.renameSync(tmp, reportsFile);
+    } catch (e) { log('could not save reports', e.message); }
+  };
+  // PUBLIC_HOST (for example potionpanic.example.com): the only host the sign-in message names and accepts.
+  // Unset (local development), the message uses the request's Host header.
+  const publicHost = normHost(process.env.PUBLIC_HOST);
+  const hostAllowed = (req) => {
+    if (!publicHost) return true;
+    if (normHost(req.headers.host) !== publicHost) return false;
+    const origin = req.headers.origin;
+    if (origin === undefined) return true;
+    try { return normHost(new URL(String(origin)).host) === publicHost; } catch { return false; }
+  };
+  // small per-address limit on /api/auth/* (nonces are cheap to ask for, and each one is kept for 5 minutes)
+  const authLimit = Math.max(1, Math.floor(Number(process.env.AUTH_RATE_PER_MIN)) || 30);
+  const authHits = new Map();
+  let authSwept = 0;
+  const authAllowed = (ip) => {
+    const now = Date.now();
+    if (now - authSwept > 60_000) { authSwept = now; for (const [k, v] of authHits) if (now - v.start >= 60_000) authHits.delete(k); }
+    let h = authHits.get(ip);
+    if (!h || now - h.start >= 60_000) authHits.set(ip, (h = { start: now, n: 0 }));
+    return ++h.n <= authLimit;
   };
   const bearer = (req) => { const m = /^Bearer\s+([0-9a-f]{20,})$/i.exec(req.headers.authorization || ''); return m ? m[1] : null; };
   let bridge = { enabled: false, publicConfig: () => null };
@@ -64,8 +98,12 @@ function install(app) {
   const chainOf = (room) => room && room.meta && room.meta.chain;
 
   app.setHooks({
-    async onHttpRequest(req, res, url, { json }) {
+    async onHttpRequest(req, res, url, { json, clientIp }) {
       try {
+        if (url.pathname.startsWith('/api/auth/') && !authAllowed(clientIp ? clientIp(req) : req.socket.remoteAddress || 'x')) {
+          json(res, 429, { error: 'Too many sign-in attempts. Please wait a minute and try again.' });
+          return true;
+        }
         await ready;
         if (url.pathname === '/api/chain/config' && req.method === 'GET') {
           const c = bridge.enabled ? bridge.publicConfig() : null;
@@ -79,11 +117,25 @@ function install(app) {
           else json(res, 404, { error: 'No report for that realm yet' });
           return true;
         }
+        // Usernames for a few wallets (the season winners on the profile page). Names are public: they are
+        // shown to everyone in matches. Unknown wallets are left out.
+        if (url.pathname === '/api/names' && req.method === 'GET') {
+          const out = {};
+          const list = String(url.searchParams.get('a') || '').split(',').slice(0, 12);
+          for (const a of list) {
+            if (!/^0x[0-9a-fA-F]{40}$/.test(a)) continue;
+            const n = profiles.nameOf(a);
+            if (n) out[a.toLowerCase()] = n;
+          }
+          json(res, 200, out);
+          return true;
+        }
         if (url.pathname === '/api/auth/nonce' && req.method === 'POST') {
           if (!bridge.enabled) { json(res, 503, { error: 'Verified mode is not enabled on this server.' }); return true; }
+          if (!hostAllowed(req)) { json(res, 403, { error: `Please sign in from https://${publicHost}` }); return true; }
           const body = await readBody(req);
           if (!/^0x[0-9a-fA-F]{40}$/.test(String(body.address || ''))) { json(res, 400, { error: 'Bad address' }); return true; }
-          json(res, 200, bridge.issueNonce(body.address, req.headers.host || 'potion-panic'));
+          json(res, 200, bridge.issueNonce(body.address, publicHost || req.headers.host || 'potion-panic'));
           return true;
         }
         // Wallet profile: the signed-in wallet is the account.
@@ -103,7 +155,7 @@ function install(app) {
         if (url.pathname === '/api/auth/verify' && req.method === 'POST') {
           if (!bridge.enabled) { json(res, 503, { error: 'Verified mode is not enabled on this server.' }); return true; }
           const body = await readBody(req);
-          try { json(res, 200, await bridge.verifySignIn(body)); } catch (e) { json(res, 401, { error: e.message || 'Sign-in rejected' }); }
+          try { json(res, 200, await bridge.verifySignIn(body)); } catch (e) { json(res, 401, { error: redact(e.message) || 'Sign-in rejected' }); }
           return true;
         }
       } catch (e) {
@@ -221,20 +273,23 @@ function install(app) {
           c.actions.set(e.actionId, { kind: 1, slot: e.slot, target: e.target });
           bridge
             .signAction(c.realmId, 1, e.slot, e.target, e.actionId)
-            .then((att) => room.sendTo(e.slot, { t: 'chain', op: 'hexAttest', att }))
+            .then((att) => room.sendTo(e.slot, { t: 'chain', op: 'hexAttest', realmId: c.realmId, att }))
             .catch((err) => log('hex attestation failed', err.message));
         } else if (e.type === 'chestOpened' && room.members.some((m) => m.slot === e.slot && m.wallet)) {
           c.actions.set(`c${e.chestId}`, { kind: 2, slot: e.slot, target: e.chestId });
           const actionId = 0x40000000 + e.chestId; // disjoint from engine hex action ids
           bridge
             .signAction(c.realmId, 2, e.slot, e.chestId, actionId)
-            .then((att) => room.sendTo(e.slot, { t: 'chain', op: 'chestAttest', att }))
+            .then((att) => room.sendTo(e.slot, { t: 'chain', op: 'chestAttest', realmId: c.realmId, att }))
             .catch((err) => log('chest attestation failed', err.message));
         }
       }
     },
 
-    /** Clients report their tx hashes; the server verifies on-chain and applies only KMS-decrypted results. */
+    /**
+     * Clients report their tx hashes; the server verifies on-chain and applies only KMS-decrypted results.
+     * Results carry the realmId: they can arrive after the player has moved on to another match.
+     */
     onClientMessage(session, msg, reply) {
       const room = app.rooms.get(session.room);
       const c = chainOf(room);
@@ -248,19 +303,23 @@ function install(app) {
           .resolveHex({ realmId: c.realmId, actionId: msg.actionId | 0, slot: a.slot, target: a.target, txHash: msg.txHash })
           .then((r) => {
             const applied = room.applyHexByte(msg.actionId | 0, r.result);
-            room.broadcast({ t: 'chain', op: 'hexVerified', slot: a.slot, target: a.target, actionId: msg.actionId | 0, tier: r.tier, txHash: msg.txHash, handle: r.handle, decryptMs: r.decryptMs, applied });
+            room.broadcast({ t: 'chain', op: 'hexVerified', realmId: c.realmId, slot: a.slot, target: a.target, actionId: msg.actionId | 0, tier: r.tier, txHash: msg.txHash, handle: r.handle, decryptMs: r.decryptMs, applied });
           })
           .catch((err) => {
             log('hex verification failed', err.message);
-            reply({ t: 'chain', op: 'hexFailed', actionId: msg.actionId | 0, error: 'Verification failed: the flask fizzles (no result is invented).' });
+            reply({ t: 'chain', op: 'hexFailed', realmId: c.realmId, actionId: msg.actionId | 0, error: 'Verification failed: the flask fizzles (no result is invented).' });
           });
       } else if (msg.op === 'chestTx' && typeof msg.txHash === 'string' && /^0x[0-9a-fA-F]{64}$/.test(msg.txHash)) {
+        // only a chest this wizard really opened, and only once (each check waits up to 120 s for a receipt)
         const m = room.members.find((x) => x.token === session.token);
-        if (!m) return;
+        const key = `c${msg.chestId | 0}`;
+        const a = c.actions.get(key);
+        if (!m || !a || a.kind !== 2 || a.slot !== m.slot || c.resolved.has(key)) return;
+        c.resolved.add(key);
         bridge
-          .verifyChestTx({ realmId: c.realmId, slot: m.slot, chestId: msg.chestId | 0, txHash: msg.txHash })
-          .then((ok) => room.broadcast({ t: 'chain', op: 'chestVerified', slot: m.slot, chestId: msg.chestId | 0, ok, txHash: msg.txHash }))
-          .catch(() => {});
+          .verifyChestTx({ realmId: c.realmId, slot: m.slot, chestId: a.target, txHash: msg.txHash })
+          .then((ok) => room.broadcast({ t: 'chain', op: 'chestVerified', realmId: c.realmId, slot: m.slot, chestId: a.target, ok, txHash: msg.txHash }))
+          .catch((err) => { c.resolved.delete(key); log('chest verification failed', err.message); }); // a timeout can be checked again
       } else if (msg.op === 'realm') {
         reply({ t: 'chain', op: 'roster', roster: c.roster });
         if (c.report) reply({ t: 'chain', op: 'report', report: c.report });
@@ -301,4 +360,4 @@ function install(app) {
   });
 }
 
-module.exports = { install };
+module.exports = { install, normHost };

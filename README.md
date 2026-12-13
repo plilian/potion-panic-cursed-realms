@@ -9,13 +9,15 @@ We built it for the Zama Developer Program Mainnet Season 5: Confidential Gaming
 every transaction, deposit and reward uses Sepolia and test tokens. No mainnet assets, no real money.
 
 **On a normal blockchain anyone could read the boss's weakness, every chest and every score. Here nobody
-can: not players, not us, not our server. Every result is still checked on chain.**
+can: not players, not us, not our server.** The results of players' Hex Flasks, the chest loot and the
+winner are still computed and checked on chain. Movement, combat, kills and escapes are attested by our
+server in a signed report.
 
 **No wallet pop-ups during a fight.** You confirm once to join; a session key signs the rest. It is bound to
 that one realm, expires, has an action cap and has no right to move your tokens.
 
-**Played for real on Sepolia:** a full funded round with 19 transactions and a prize claim, all linked
-in [Status](#status).
+**Run for real on Sepolia:** a scripted funded round with two test wallets, 19 transactions and a prize
+claim, all linked in [Status](#status).
 
 ![Exploring the grove in a Play match](docs/screenshots/explore.jpg)
 
@@ -31,10 +33,10 @@ in [Status](#status).
    browser and the result comes back in **about 30 seconds** while Zama's KMS decrypts it. A panel on
    the left shows each step with its Sepolia transaction.
 4. **Open a chest.** The loot is drawn on chain and only you can read it.
-5. **Finish the match.** The results screen lists every transaction, says where each random number came
-   from, and shows the winner was picked from encrypted scores (the *Verification evidence* button jumps
-   there). Later, the shield button in the top bar opens **On-chain proof**, read straight from the contract's
-   events on Sepolia with each step linked to Etherscan. One tab lists every match anyone played (public facts
+5. **Finish the match.** The results screen lists every transaction and says where each random number came
+   from. When two or more wizards escaped, the winner was picked by an encrypted comparison of their
+   scores, and the screen shows that step (the *Verification evidence* button jumps there). Later, the
+   shield button in the top bar opens **On-chain proof**, read straight from the contract's events on Sepolia with each step linked to Etherscan. One tab lists every match anyone played (public facts
    only: who joined, the transactions, the winner); the other lists the matches your wallet played.
 
 Before each wallet request the game shows what it is and why: connect, a free sign-in signature, and one
@@ -46,10 +48,12 @@ npm ci
 npm start                     # http://localhost:8080
 ```
 The landing page lists the on-chain modes first:
-- **Verified Match**: free, you against 3 NPC wizards on a Sepolia realm. Enemy weaknesses, loot and
-  scoring are computed under FHE. You pay only Sepolia gas.
+- **Verified Match**: free, you against 3 NPC wizards on a Sepolia realm. Enemy weaknesses, chest loot
+  and the final scores are computed under FHE. The on-chain score counts sealed chest loot, satchels
+  taken by kills and the Warden relic; essence orbs dropped by monsters show in the HUD but are not part
+  of it. You pay only Sepolia gas.
 - **Prize Match** (needs two people with wallets): each deposits test cUSDTMock. 80 % goes to the
-  verified winner, 15 % to the weekly season, 5 % to the monthly season. No fee, refunds on failure.
+  winner picked by the contract, 15 % to the weekly season, 5 % to the monthly season. No fee, refunds on failure.
 
 Then the no-blockchain mode:
 - **Play**: instant, in your browser, against 3 NPC wizards. Secrets are simulated locally and labelled
@@ -123,8 +127,9 @@ Done:
   - `PotionPanicSeasons` [`0xb101f3FbE1A1925834f0dc84F13102c9F76e3aF5`](https://sepolia.etherscan.io/address/0xb101f3FbE1A1925834f0dc84F13102c9F76e3aF5)
     (deploy tx [`0xd7bf…4b82`](https://sepolia.etherscan.io/tx/0xd7bf71abc583eac1fbda5bfec3207331b12b0643d15574a2a665ad5e0e054b82))
   - token: official cUSDTMock `0x4E7B06D78965594eB5EF5414c357ca21E1554491`; attestor `0x7CB85fF59D205B07509553bd866F95e9e7bDAb1F`
-  - Seasons use the contract defaults: weekly 7 days, monthly 30 days, ranking delay 1 hour.
-- One full funded round played and verified on this deployment (2026-12-12): 2 wallets plus 2 NPC seats,
+  - Seasons use the deploy script defaults (`contracts/deploy/001_potion_panic.ts`): weekly 7 days,
+    monthly 30 days, ranking delay 1 hour.
+- One full funded round run by script and verified on this deployment (2026-12-12): 2 wallets plus 2 NPC seats,
   encrypted deposits confirmed with KMS proofs, 3 sealed chests, 3 encrypted hex flasks against the
   elites and the Warden, private decryption of a player's own loot, encrypted winner selection,
   KMS-verified results and a prize claim by confidential transfer. All 19 transactions with gas and
@@ -141,5 +146,6 @@ Not done yet:
 - A full season close (ranking and payout) on Sepolia. With 7-day seasons none will close before the
   deadline; the season lifecycle is covered by the Hardhat tests only.
 
-Movement and combat run on our game server and are attested by it, not proven on chain (see
-[ARCHITECTURE.md](docs/ARCHITECTURE.md)).
+Movement, combat, kills and escapes run on our game server and are attested by it in a signed report, not
+proven on chain. That report also decides who can win a funded pool, so the server is trusted for it (see
+[ARCHITECTURE.md](docs/ARCHITECTURE.md) and [SECURITY.md](docs/SECURITY.md)).

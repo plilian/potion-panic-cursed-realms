@@ -15,6 +15,7 @@ set -euo pipefail
 
 DOMAIN="${1:-}"
 if [ -z "$DOMAIN" ]; then echo "Usage: sudo bash deploy/install.sh your.domain.com"; exit 1; fi
+if ! [[ "$DOMAIN" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]]; then echo "That does not look like a domain name: $DOMAIN"; exit 1; fi
 if [ "$(id -u)" -ne 0 ]; then echo "Please run it with sudo."; exit 1; fi
 if ! command -v apt-get >/dev/null; then echo "This script supports Ubuntu and Debian (apt). See docs/DEPLOY.md for other systems."; exit 1; fi
 
@@ -30,16 +31,29 @@ case "$APP_DIR" in
     exit 1 ;;
 esac
 
+command -v curl >/dev/null || { apt-get update -y; apt-get install -y curl; }
+
 # ---------------------------------------------------------------- Node.js --
-NODE_MAJOR=$(node -v 2>/dev/null | sed 's/^v\([0-9]*\).*/\1/' || echo 0)
-if [ "${NODE_MAJOR:-0}" -lt 20 ]; then
+# The service runs as its own user, which cannot start a Node.js kept under /root or /home (nvm, for example):
+# such a node is ignored here and Node.js 22 is installed system-wide instead.
+node_major() { local v; v=$("$1" -v 2>/dev/null || true); v=${v#v}; v=${v%%.*}; if [[ "$v" =~ ^[0-9]+$ ]]; then echo "$v"; else echo 0; fi; }
+NODE_BIN=""
+if command -v node >/dev/null; then NODE_BIN="$(readlink -f "$(command -v node)")"; fi
+case "$NODE_BIN" in
+  /root/*|/home/*) echo "Not using $NODE_BIN: the game's service user cannot run it."; NODE_BIN="" ;;
+esac
+if [ -n "$NODE_BIN" ] && [ "$(node_major "$NODE_BIN")" -lt 20 ]; then NODE_BIN=""; fi
+if [ -z "$NODE_BIN" ] && [ -x /usr/bin/node ] && [ "$(node_major /usr/bin/node)" -ge 20 ]; then NODE_BIN=/usr/bin/node; fi
+if [ -z "$NODE_BIN" ]; then
   say "Installing Node.js 22"
   apt-get update -y
   apt-get install -y ca-certificates curl gnupg
   curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
   apt-get install -y nodejs
+  NODE_BIN=/usr/bin/node
 fi
-echo "Node.js $(node -v)"
+export PATH="$(dirname "$NODE_BIN"):$PATH"
+echo "Node.js $("$NODE_BIN" -v) at $NODE_BIN"
 
 # ---------------------------------------------------------------- packages --
 say "Installing the game's packages"
@@ -54,6 +68,9 @@ chown -R "$APP_USER:$APP_USER" "$APP_DIR/data"
 PORT=8080
 if [ -f "$ENV_FILE" ]; then
   PORT=$(grep -E '^PORT=' "$ENV_FILE" | cut -d= -f2 || echo 8080)
+  # the wallet sign-in names (and only accepts) this domain
+  if grep -q '^PUBLIC_HOST=' "$ENV_FILE"; then sed -i "s|^PUBLIC_HOST=.*|PUBLIC_HOST=$DOMAIN|" "$ENV_FILE"
+  else echo "PUBLIC_HOST=$DOMAIN" >> "$ENV_FILE"; fi
 else
   while ss -ltn "( sport = :$PORT )" | grep -q LISTEN; do PORT=$((PORT + 1)); done
   say "Sepolia attestor key"
@@ -68,6 +85,7 @@ else
     echo "PORT=$PORT"
     echo "HOST=127.0.0.1"
     echo "TRUST_PROXY=1"
+    echo "PUBLIC_HOST=$DOMAIN"
     echo "NODE_ENV=production"
   } > "$ENV_FILE"
   umask 022
@@ -87,7 +105,7 @@ Wants=network-online.target
 User=$APP_USER
 WorkingDirectory=$APP_DIR
 EnvironmentFile=$ENV_FILE
-ExecStart=$(command -v node) server/server.cjs
+ExecStart=$NODE_BIN server/server.cjs
 Restart=always
 RestartSec=3
 NoNewPrivileges=true
@@ -103,6 +121,12 @@ systemctl daemon-reload
 systemctl enable --now $SERVICE
 systemctl restart $SERVICE
 for i in $(seq 1 20); do curl -fs "http://127.0.0.1:$PORT/api/chain/config" >/dev/null && break; sleep 1; done
+# a service that keeps crashing would otherwise only show up later as a proxy error page
+if ! systemctl is-active --quiet $SERVICE || ! curl -fs "http://127.0.0.1:$PORT/health" >/dev/null; then
+  say "The game service did not start. Its last log lines:"
+  journalctl -u $SERVICE -n 30 --no-pager || true
+  exit 1
+fi
 CHAIN=$(curl -fs "http://127.0.0.1:$PORT/api/chain/config" || echo '{}')
 echo "Game server on 127.0.0.1:$PORT  chain: $CHAIN" | cut -c1-160
 
@@ -116,6 +140,7 @@ server {
     listen [::]:80;
     server_name $DOMAIN;
     client_max_body_size 1m;
+    add_header Strict-Transport-Security "max-age=31536000" always;
     location / {
         proxy_pass http://127.0.0.1:$PORT;
         proxy_http_version 1.1;
@@ -163,6 +188,7 @@ else
   cat > /etc/caddy/sites/potion-panic.caddy <<EOF
 $DOMAIN {
     encode gzip
+    header Strict-Transport-Security "max-age=31536000"
     reverse_proxy 127.0.0.1:$PORT
 }
 EOF

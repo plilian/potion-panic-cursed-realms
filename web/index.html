@@ -93,7 +93,7 @@
           <p class="mode-cap" id="capVerified">Free · encrypted on Sepolia · gas only</p>
           <button class="mode primary chain" id="modePrize" aria-describedby="capPrize"><b><i class="mi trophy" aria-hidden="true"></i>Prize Match</b></button>
           <p class="mode-cap" id="capPrize">2+ wallets · test-token entry</p>
-          <p class="mode-sub">Weaknesses, loot and scores stay encrypted; every result is checked on chain. <button class="link" id="openJudge" type="button">Judging? Start here</button></p>
+          <p class="mode-sub">Weaknesses, loot and scores stay encrypted; flask results, loot and the winner are checked on chain. <button class="link" id="openJudge" type="button">Judging? Start here</button></p>
           <div class="mode-label"><span>Practice · no wallet</span></div>
           <button class="mode practice" id="modePractice"><b>Play</b><small>vs 3 NPC wizards · instant</small></button>
           <p class="mode-sub">Starts with a short <button class="link" id="openCamp" type="button">training camp</button> you can skip.</p>
@@ -102,7 +102,7 @@
             <div class="more-body">
               <button class="mode" id="modeQuick"><b>Quick Play</b><small>Online · NPCs fill empty seats</small></button>
               <button class="mode" id="modeFriends"><b>Play with Friends</b><small>Private realm · invite link</small></button>
-              <div class="join-row"><input id="joinCode" maxlength="6" placeholder="INVITE CODE" autocomplete="off" spellcheck="false"><button id="joinBtn" class="ghost">Join</button></div>
+              <div class="join-row"><input id="joinCode" maxlength="6" placeholder="INVITE CODE" aria-label="Invite code" autocomplete="off" spellcheck="false"><button id="joinBtn" class="ghost">Join</button></div>
             </div>
           </details>
         </div>
@@ -123,7 +123,7 @@
       <p id="queueNote" class="muted">Empty slots are filled by rival NPC wizards.</p>
       <ol id="queueStages" class="queue-stages"></ol>
       <div id="inviteBox" class="invite" hidden><span>Invite code</span><b id="inviteCode">······</b><button id="copyInvite" class="ghost">Copy link</button></div>
-      <div class="row"><button id="hostStart" class="primary" hidden>Start now</button><button id="queueCancel" class="ghost">Cancel</button></div>
+      <div class="row"><button id="hostStart" class="primary" hidden>Start now</button><button id="queueJoin" class="ghost" type="button" hidden>Join in wallet</button><button id="queueCancel" class="ghost">Cancel</button></div>
     </div>
   </section>
 
@@ -183,7 +183,9 @@
         <button data-act="dash">DASH</button>
         <button data-act="ult">ULT</button>
         <button data-act="heal">H</button>
+        <div id="tflasks" class="tflasks" role="group" aria-label="Hex Flasks"></div>
       </div>
+      <button id="touchMenu" class="round-btn tmenu" type="button" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8zm8.3 4.6-1.9.4a6.6 6.6 0 0 1-.7 1.7l1.1 1.6-1.9 1.9-1.6-1.1a6.6 6.6 0 0 1-1.7.7l-.4 1.9h-2.6l-.4-1.9a6.6 6.6 0 0 1-1.7-.7l-1.6 1.1-1.9-1.9 1.1-1.6a6.6 6.6 0 0 1-.7-1.7l-1.9-.4v-2.6l1.9-.4c.2-.6.4-1.2.7-1.7L4.6 7.3l1.9-1.9 1.6 1.1c.5-.3 1.1-.5 1.7-.7l.4-1.9h2.6l.4 1.9c.6.2 1.2.4 1.7.7l1.6-1.1 1.9 1.9-1.1 1.6c.3.5.5 1.1.7 1.7l1.9.4z" fill="currentColor" fill-rule="evenodd"/></svg></button>
     </div>
     <div id="fps" class="fps" hidden></div>
   </section>
@@ -211,7 +213,7 @@
   </section>
 
   <!-- ============================= MODALS ============================= -->
-  <div id="modal-settings" class="modal" hidden><div class="card">
+  <div id="modal-settings" class="modal" role="dialog" aria-modal="true" aria-label="Settings" tabindex="-1" hidden><div class="card">
     <h3>Settings</h3>
     <label class="slider">Master volume <input type="range" min="0" max="100" data-vol="master"></label>
     <label class="slider">Music &amp; ambience <input type="range" min="0" max="100" data-vol="music"></label>
@@ -224,9 +226,9 @@
     <h4 class="help-h ctl-h">Controls</h4>
     <p class="muted small ctl-note">Click an action, then press a key or a mouse button. Esc cancels.</p>
     <div id="ctlList" class="ctl-list"></div>
-    <div class="row"><button class="ghost" id="ctlReset" type="button">Reset to default keys</button><button class="primary" data-close>Done</button></div>
+    <div class="row"><button class="ghost" id="ctlReset" type="button">Reset to default keys</button><button class="ghost" id="leaveMatch" type="button" hidden>Leave match</button><button class="primary" data-close>Done</button></div>
   </div></div>
-  <div id="modal-help" class="modal" hidden><div class="card wide">
+  <div id="modal-help" class="modal" role="dialog" aria-modal="true" aria-label="How to play" tabindex="-1" hidden><div class="card wide">
     <h3>How to play</h3>
     <div id="helpBrief"></div>
     <h4 class="help-h">Controls</h4>
@@ -236,16 +238,16 @@
     <p class="muted small help-auto">Prefer fewer buttons? Turn on <b>Simple controls</b> in Settings: your wizard aims, casts and heals by itself.</p>
     <div class="row"><button class="primary" data-close>Got it</button></div>
   </div></div>
-  <div id="walletGuide" class="modal wallet-guide" hidden><div class="card">
+  <div id="walletGuide" class="modal wallet-guide" role="dialog" aria-modal="true" aria-label="Your wallet, step by step" tabindex="-1" hidden><div class="card">
     <h3>Your wallet, step by step</h3>
     <p class="muted small">Three short requests, then you just play. Sepolia testnet only, never real money.</p>
     <ol id="wgSteps" class="wg-steps"></ol>
     <p id="wgNow" class="wg-now" aria-live="polite"></p>
     <div class="row"><button class="primary" id="wgRetry" hidden>Try again</button><button class="ghost" id="wgHide">Hide</button></div>
   </div></div>
-  <div id="modal-judge" class="modal" hidden><div class="card wide judge-card">
+  <div id="modal-judge" class="modal" role="dialog" aria-modal="true" aria-label="Judging? Start here" tabindex="-1" hidden><div class="card wide judge-card">
     <h3>Judging? Start here</h3>
-    <p class="judge-lead"><b>On a normal blockchain anyone could read the boss's weakness, every chest and every score. Here nobody can: not players, not us, not our server. Every result is still checked on chain.</b></p>
+    <p class="judge-lead"><b>On a normal blockchain anyone could read the boss's weakness, every chest and every score. Here nobody can: not players, not us, not our server. Flask results, chest loot and the winner are still computed and checked on chain.</b></p>
     <h4 class="help-h">1 · See why it needs encryption (1 minute, no wallet)</h4>
     <p>Press <b>Play</b>, skip the training, and once the match starts press <kbd>T</kbd>. The <b>transparent chain</b> view prints what a public chain would leak: every monster's weakness, the loot in every chest, what each rival carries. With that, the game is solved. In a Verified Match those values never reach your browser.</p>
     <h4 class="help-h">2 · Play a Verified Match on Sepolia (about 5 minutes)</h4>
@@ -254,14 +256,14 @@
       <li>Press <b>Verified Match</b>. While you warm up in the camp, confirm the single wallet pop-up. After that the session key signs everything, so there are no pop-ups mid-fight.</li>
       <li>Throw a Hex Flask (<kbd data-key="flask">E</kbd> near an elite or the Warden). The element is encrypted in your browser; the result comes back in <b>about 30 seconds</b> while Zama's KMS decrypts it. The panel on the left shows each step with its Sepolia transaction.</li>
       <li>Open a chest. The loot is drawn on chain and only you can read it.</li>
-      <li>At the end, the results screen lists every transaction and shows the winner was picked from encrypted scores. The shield button in the top bar (<b>On-chain proof</b>) lists every match your wallet played, read straight from Sepolia.</li>
+      <li>At the end, the results screen lists every transaction and how the winner was picked (when two or more wizards escape, by comparing their encrypted scores). The shield button in the top bar (<b>On-chain proof</b>) lists every match your wallet played, read straight from Sepolia.</li>
     </ol>
     <p class="muted small">This project is not audited, endorsed or operated by Zama. Use at your own risk.</p>
-    <p class="muted small">Prize Matches need two people with wallets and test cUSDTMock. A full funded round was played on Sepolia with scripts; its 19 transactions are linked in the README.</p>
+    <p class="muted small">Prize Matches need two people with wallets and test cUSDTMock. A full funded round was run on Sepolia by script; its 19 transactions are linked in the README.</p>
     <div class="row"><button class="primary" data-close>Got it</button></div>
   </div></div>
-  <div id="modal-proof" class="modal" hidden><div class="card wide proof-card"><h3>On-chain proof</h3><div id="proofBody"></div><div class="row"><button class="primary" data-close>Close</button></div></div></div>
-  <div id="modal-profile" class="modal" hidden><div class="card wide"><h3>Profile</h3><div id="profileBody"></div><div class="row"><button class="primary" data-close>Close</button></div></div></div>
+  <div id="modal-proof" class="modal" role="dialog" aria-modal="true" aria-label="On-chain proof" tabindex="-1" hidden><div class="card wide proof-card"><h3>On-chain proof</h3><div id="proofBody"></div><div class="row"><button class="primary" data-close>Close</button></div></div></div>
+  <div id="modal-profile" class="modal" role="dialog" aria-modal="true" aria-label="Profile" tabindex="-1" hidden><div class="card wide"><h3>Profile</h3><div id="profileBody"></div><div class="row"><button class="primary" data-close>Close</button></div></div></div>
 
   <div id="toast" role="status" aria-live="polite"></div>
 

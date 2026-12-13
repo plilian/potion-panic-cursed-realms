@@ -36,6 +36,8 @@
  *  Arena.report(g).extractedMask: bit i set when wizard slot i extracted.
  *  Arena.view(g, viewerSlot) → redacted snapshot (no traits, no other players'
  *    inventories/essence, no chest contents, no private events of others).
+ *  Arena.view(g, viewerSlot, sinceId) → same, but only events with id > sinceId, plus
+ *    evTo (pass it as sinceId next time; start from -1 to get the whole buffer).
  *  Arena.report(g) → end-of-match report for the settlement layer.
  *  Arena.setControl(g, slot, control, conn) → 'human' | 'bot' (defensive AI) | 'npc'.
  * ============================================================================
@@ -353,7 +355,7 @@
     if (!t || !t.alive || t.extracted) return 0;
     // Opening truce: wizards cannot hurt each other during the first cfg.truce seconds.
     if (isWizard(t) && src >= 0 && src < SLOTS && src !== t.id && g.time < (g.cfg.truce || 0)) return 0;
-    if (isWizard(t) && t.st.iframe > 0) { if (amount > 2) ev(g, 'dodge', { x: t.x, y: t.y, target: t.id }); return 0; }
+    if (isWizard(t) && t.st.iframe > 0) { if (amount > 2) ev(g, 'dodge', { x: t.x, y: t.y, target: t.id, src }); return 0; }
     let dmg = amount;
     // a human takes a little less from monsters, NPC wizards and the ring (cfg.npcDamage); human vs human is untouched
     // ...scaled by the match difficulty, and for an NPC wizard by its own skill tier
@@ -390,8 +392,9 @@
       const mass = t.kind === 'boss' ? 0.1 : t.kind && t.kind.startsWith('elite') ? 0.3 : 1;
       t.kx += Math.cos(a) * opts.kb * mass; t.ky += Math.sin(a) * opts.kb * mass;
     }
-    if (opts.burn) t.st.burn = Math.max(t.st.burn, opts.burn);
-    if (opts.poison) t.st.poison = Math.max(t.st.poison, opts.poison);
+    // each damage-over-time remembers who applied it, so its ticks credit that wizard (or nobody), not whoever hit last
+    if (opts.burn) { t.st.burn = Math.max(t.st.burn, opts.burn); t.st.burnBy = src; }
+    if (opts.poison) { t.st.poison = Math.max(t.st.poison, opts.poison); t.st.poisonBy = src; }
     if (opts.slow) t.st.slow = Math.max(t.st.slow, opts.slow);
     if (opts.root && t.kind !== 'boss') t.st.root = Math.max(t.st.root, t.kind && t.kind.startsWith('elite') ? opts.root * 0.5 : opts.root);
     if (opts.blind) t.st.blind = Math.max(t.st.blind, opts.blind);
@@ -419,6 +422,9 @@
     let killer = src >= 0 && src < SLOTS ? src : -1;
     if (killer < 0 && t.lastHitBy >= 0 && g.time - t.lastHitT < 5) killer = t.lastHitBy;
     if (killer === t.id) killer = -1;
+    // A wizard who is already dead or gone through a portal takes nothing (a trap, meteor or burn can land after
+    // its caster fell or left): the kill counts as the realm's, and the loot drops where the victim fell.
+    if (killer >= 0 && !activeWizard(g.players[killer])) killer = -1;
     if (isWizard(t)) {
       t.extracting = null;
       ev(g, 'death', { x: t.x, y: t.y, target: t.id, killer, wizard: true });
@@ -812,8 +818,8 @@
           if (t && t.alive && !t.extracted) {
             if (f.result === 3 && t.kind === 'boss') { t.wardBroken = true; t.staggerT = 2.5; }
             const bossAdj = t.kind === 'boss' && !t.wardBroken ? 1 / (1 - t.dr) : 1; // hex ignores the ward reduction
-            damage(g, t, dmgBase * bossAdj, f.owner, { fx: 'hex', crit: f.result >= 2, silent: true });
-            ev(g, 'hexResult', { x: t.x, y: t.y, targetId: t.id, slot: f.owner, code: f.result, amount: dmgBase });
+            const dealt = damage(g, t, dmgBase * bossAdj, f.owner, { fx: 'hex', crit: f.result >= 2, silent: true });
+            ev(g, 'hexResult', { x: t.x, y: t.y, targetId: t.id, slot: f.owner, code: f.result, amount: dealt });
             if (t.alive === false) { /* death already logged */ }
           } else {
             ev(g, 'hexResult', { x: f.x, y: f.y, targetId: f.targetId, slot: f.owner, code: f.result, amount: 0 });
@@ -875,11 +881,17 @@
   }
 
   // ---------------------------------------------------------------- players --
+  /** Who a burn or poison tick is credited to: whoever applied that status (st.burnBy / st.poisonBy), never
+   *  whoever hit last. The bog's poison is the realm's (-1), and so is a status whose caster fell or escaped. */
+  function dotSource(g, s) {
+    if (!(s >= 0)) return -1;
+    return s < SLOTS && !activeWizard(g.players[s]) ? -1 : s;
+  }
   function tickStatus(g, e, dt) {
     const st = e.st;
-    if (st.burn > 0) { st.burnTick = (st.burnTick || 0) - dt; if (st.burnTick <= 0) { st.burnTick = 0.5; damage(g, e, 2, e.lastHitBy, { fx: 'burn', silent: true }); } }
-    if (st.poison > 0) { st.poisonTick = (st.poisonTick || 0) - dt; if (st.poisonTick <= 0) { st.poisonTick = 0.5; damage(g, e, 2, e.lastHitBy, { fx: 'poison', silent: true }); } }
-    for (const k of Object.keys(st)) if (!k.endsWith('Tick') && st[k] > 0) st[k] = Math.max(0, st[k] - dt);
+    if (st.burn > 0) { st.burnTick = (st.burnTick || 0) - dt; if (st.burnTick <= 0) { st.burnTick = 0.5; damage(g, e, 2, dotSource(g, st.burnBy), { fx: 'burn', silent: true }); } }
+    if (st.poison > 0) { st.poisonTick = (st.poisonTick || 0) - dt; if (st.poisonTick <= 0) { st.poisonTick = 0.5; damage(g, e, 2, dotSource(g, st.poisonBy), { fx: 'poison', silent: true }); } }
+    for (const k of Object.keys(st)) if (!k.endsWith('Tick') && !k.endsWith('By') && st[k] > 0) st[k] = Math.max(0, st[k] - dt);
   }
 
   function stepPlayer(g, p, inp, dt) {
@@ -924,7 +936,8 @@
       p.kx *= Math.pow(0.004, dt); p.ky *= Math.pow(0.004, dt);
     }
     if (inBog && Math.floor(g.time * 2) !== Math.floor((g.time - dt) * 2)) {
-      p.st.poison = Math.max(p.st.poison, 1);
+      // the bog's own poison belongs to nobody; a stronger poison from a wizard keeps its caster
+      if (p.st.poison < 1) { p.st.poison = 1; p.st.poisonBy = -1; }
     }
 
     // Actions
@@ -995,9 +1008,20 @@
     return Math.hypot(t.x - viewer.x, t.y - viewer.y) > 150;
   }
 
+  /** The wizard who hit this monster in the last 3 s (and can still be seen), or null. */
+  function provokedBy(g, m) {
+    if (!(m.lastHitBy >= 0 && m.lastHitBy < SLOTS) || g.time - m.lastHitT >= 3) return null;
+    const p = g.players[m.lastHitBy];
+    return activeWizard(p) && !concealedFrom(g, p, m) ? p : null;
+  }
+
   function monsterTarget(g, m, range) {
     // Spawn grace: wild monsters (not elites/boss) ignore wizards for the first seconds of a match.
     if (g.time < 5 && !m.chainId) return null;
+    // A monster that was just hit turns on its attacker, however far away: long-range spells cannot farm it from
+    // beyond its reaction range.
+    const provoker = provokedBy(g, m);
+    if (provoker) return provoker;
     let best = null, bd = range;
     for (const p of g.players) {
       if (!activeWizard(p)) continue;
@@ -1159,7 +1183,10 @@
     const leash = m.kind === 'boss' ? ARENA_R + 60 : m.summoner ? 900 : 520;
     const t = monsterTarget(g, m, m.aggro != null ? m.aggro : d0.aggro);
     let speed = d0.speed * (m.st.slow > 0 ? 0.6 : 1) * (m.enraged ? 1.3 : 1);
-    if (t && dist(t, leashOrigin) < leash + 200) {
+    // It answers an attacker standing well outside its leash too (the Warden's leash is small and Sol's lance
+    // reaches ~760 from the arena centre); it still never walks past the leash itself (see below).
+    const reach = leash + (t && t === provokedBy(g, m) ? 470 : 200);
+    if (t && dist(t, leashOrigin) < reach) {
       m.target = t.id;
       const d = dist(m, t), a = angleTo(m, t);
       m.face = a;
@@ -1399,7 +1426,9 @@
     // Stuck detection
     ai.stuckT += dt;
     if (ai.stuckT > 0.8) {
-      if (Math.hypot(p.x - ai.lastX, p.y - ai.lastY) < 10 && goal.type !== 'extract') { ai.detourT = 0.5; ai.detourA = rnd(g) * TAU; }
+      // an NPC heading for a portal may detour too; only inside the portal is standing still the point
+      const atPortal = goal.type === 'extract' && Math.hypot(goal.x - p.x, goal.y - p.y) < 70;
+      if (Math.hypot(p.x - ai.lastX, p.y - ai.lastY) < 10 && !atPortal) { ai.detourT = 0.5; ai.detourA = rnd(g) * TAU; }
       ai.stuckT = 0; ai.lastX = p.x; ai.lastY = p.y;
     }
     ai.strafeT -= dt;
@@ -1569,14 +1598,24 @@
     return o;
   }
 
-  function view(g, viewer = -1) {
+  // Events whose x,y is where a wizard stands: hidden from a viewer that wizard is concealed from (like the wizard).
+  const POS_OF_OWNER = { heal: 1, dash: 1, pickup: 1 };
+  const POS_OF_TARGET = { hit: 1, dodge: 1, shieldHit: 1 }; // a hit is still shown to the one who landed it
+
+  /** Redacted snapshot for one seat. With `sinceId` (a number) only events with a larger id are included, and
+   *  `evTo` says where the next call should continue from; without it every buffered event is sent (unchanged). */
+  function view(g, viewer = -1, sinceId) {
     const me = viewer >= 0 ? g.players[viewer] : null;
+    const hidden = g.players.map((p) => p !== me && p.alive && !p.extracted && !!me && me.alive && !me.extracted && concealedFrom(g, p, me));
+    const hiddenSlot = (s) => s >= 0 && s < SLOTS && hidden[s];
+    const eventHidden = (e) => (POS_OF_OWNER[e.type] && hiddenSlot(e.owner)) || (POS_OF_TARGET[e.type] && e.src !== viewer && hiddenSlot(e.target));
+    const since = Number.isFinite(sinceId) ? sinceId : null;
     const players = g.players.map((p) => {
       const base = {
         id: p.id, hero: p.hero, name: p.name, human: p.human, tier: p.tier, control: p.control, conn: p.conn, abandoned: p.abandoned,
         alive: p.alive, extracted: p.extracted, lost: !!p.lost, kills: p.kills,
       };
-      if (p !== me && p.alive && !p.extracted && me && me.alive && !me.extracted && concealedFrom(g, p, me)) {
+      if (hidden[p.id]) {
         base.concealed = true;
         return base;
       }
@@ -1595,7 +1634,7 @@
       }
       return base;
     });
-    return {
+    const out = {
       v: 1, mode: g.mode, camp: !!g.camp, time: r1(g.time), duration: g.cfg.duration, cfg: g.cfg, phase: g.phase, ended: g.ended, winner: g.winner,
       ringR: Math.round(g.ringR), you: viewer, countdown: Math.ceil(g.countdown || 0),
       players,
@@ -1616,8 +1655,12 @@
         // only the thrower sees which potion it is; in Verified matches even the server does not know (the
         // browser keeps it), so there the client fills it in from its own record (aid)
         aid: f.owner === viewer ? f.actionId : undefined, el: f.splash || (f.owner === viewer && !f.verified) ? f.element : undefined })),
-      events: g.events.filter((e) => e.private == null || e.private === viewer).map((e) => { const o = Object.assign({}, e); delete o.private; return o; }),
+      events: g.events.filter((e) => (since == null || e.id > since) && (e.private == null || e.private === viewer) && !eventHidden(e))
+        .map((e) => { const o = Object.assign({}, e); delete o.private; return o; }),
     };
+    // the cursor moves past events this seat may not see too, so a hidden one is never sent later by surprise
+    if (since != null) out.evTo = g.events.length ? Math.max(since, g.events[g.events.length - 1].id) : since;
+    return out;
   }
 
   function report(g) {

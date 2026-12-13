@@ -3,7 +3,7 @@
  *
  *   node e2e-sepolia.mjs            (reads ../contracts/.env and ../web/config/deployment.sepolia.json)
  *
- * Plays one funded 2-human + 3-NPC realm through every on-chain step the game uses:
+ * Plays one funded 2-human + 2-NPC realm through every on-chain step the game uses:
  * faucet/wrap -> operator -> join (+deposit +session key) -> verified deposits -> sealed chests ->
  * encrypted hex flasks (elites + Warden) -> private decryption of own loot -> signed final report
  * -> encrypted argmax -> KMS-verified winner publication -> prize claim -> session sweep.

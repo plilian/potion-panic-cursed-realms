@@ -83,8 +83,19 @@ export function createChainBridge(cfg = loadChainConfig()) {
   }
   const account = privateKeyToAccount(cfg.attestorKey);
   const client = createPublicClient({ chain: sepolia, transport: http(cfg.rpcUrl) });
-  const nonces = new Map(); // nonceId -> { address, message, expires }
+  const nonces = new Map(); // nonceId -> { address, message, expires } (insertion order = oldest first)
   const sessions = new Map(); // token -> { address, expires }
+  const MAX_NONCES = 10_000;
+  const MAX_SESSIONS = 50_000;
+  let lastSweep = 0;
+  // expired nonces and sessions are dropped at most once a minute, when a new nonce is issued
+  function sweep(now = Date.now()) {
+    if (now - lastSweep < 60_000) return;
+    lastSweep = now;
+    for (const [k, v] of nonces) if (v.expires < now) nonces.delete(k);
+    for (const [k, v] of sessions) if (v.expires < now) sessions.delete(k);
+  }
+  const dropOldest = (map, max) => { while (map.size >= max) map.delete(map.keys().next().value); };
   let zamaSdk = null;
 
   async function sdk() {
@@ -112,6 +123,8 @@ export function createChainBridge(cfg = loadChainConfig()) {
     if (!isAddress(address)) throw new Error("invalid address");
     const nonceId = crypto.randomBytes(16).toString("hex");
     const issued = new Date().toISOString();
+    sweep();
+    dropOldest(nonces, MAX_NONCES);
     const message =
       `${host} wants you to sign in with your Ethereum account:\n${getAddress(address)}\n\n` +
       `Sign in to Potion Panic: Cursed Realms. This signature proves wallet ownership only; it costs nothing and cannot move funds.\n\n` +
@@ -129,6 +142,7 @@ export function createChainBridge(cfg = loadChainConfig()) {
     if (!ok) throw new Error("bad signature");
     const token = crypto.randomBytes(24).toString("hex");
     const expires = Date.now() + 12 * 3600_000;
+    dropOldest(sessions, MAX_SESSIONS);
     sessions.set(token, { address: n.address, expires });
     return { token, address: n.address, expiresAt: expires };
   }

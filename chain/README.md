@@ -10,7 +10,9 @@
   - Encrypted inputs (`sdk.encrypt`), private decryption (`sdk.decryption.decryptValues`, EIP-712 permit
     signed by the session key), public decryption with a KMS proof (`decryptPublicValues`).
 - `e2e-sepolia.mjs`: a scripted funded round with two human wallets on Sepolia (see `docs/DEPLOY.md` §5).
-- `refund-realm.mjs <realmId>`: the refund path for a funded realm whose funding never completed.
+- `refund-realm.mjs <realmId>`: the refund path for a stuck funded realm. It calls `cancelFunding` if the
+  realm is still Funding, or `cancelStale` if it is Active or Finalizing, then claims the refunds of the
+  e2e test wallets.
 - `cancel-stale.mjs <realmId>`: closes a realm that started but was never finalized (the player closed the
   tab mid-match) with the permissionless `cancelStale`. Used on 2026-12-13 for a free Verified Match from
   2026-12-12 that was left open: tx `0x9451c6087645558395a377c5b7ed6f8af16fda08c91469049456738f8661d5b5`.
