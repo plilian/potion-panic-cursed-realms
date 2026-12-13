@@ -559,9 +559,18 @@ async function proofHistory(address, limit = 25, all = false) {
   const head = await pc.getBlockNumber();
   const STEP = 40000n; // public RPCs cap the block range of one log query
   const logs = [];
+  // a load-balanced public RPC sometimes refuses a range it accepted a moment ago: retry, then split it in halves
+  const range = async (from, to, depth = 0) => {
+    for (let i = 0; i < 2; i++) {
+      try { return await pc.getContractEvents({ address: state.cfg.realms, abi: REALMS_ABI, fromBlock: from, toBlock: to }); }
+      catch (e) { if (i === 0) await new Promise((r) => setTimeout(r, 800)); else if (depth >= 4 || to - from < 2000n) throw e; }
+    }
+    const mid = from + (to - from) / 2n;
+    return [...(await range(from, mid, depth + 1)), ...(await range(mid + 1n, to, depth + 1))];
+  };
   for (let from = state.deployBlock; from <= head; from += STEP) {
     const to = from + STEP - 1n > head ? head : from + STEP - 1n;
-    logs.push(...(await pc.getContractEvents({ address: state.cfg.realms, abi: REALMS_ABI, fromBlock: from, toBlock: to })));
+    logs.push(...(await range(from, to)));
   }
   const mine = new Map();
   for (const l of logs) if (who && l.eventName === "PlayerJoined" && getAddress(l.args.player) === who) mine.set(l.args.realmId, Number(l.args.slot));

@@ -246,6 +246,7 @@ export function createChainBridge(cfg = loadChainConfig()) {
       try {
         const out = await (await sdk()).decryption.decryptPublicValues([handle]);
         const value = Number(out.clearValues[handle]);
+        console.log(new Date().toISOString(), "[chain] hex result decrypted in", Date.now() - t0, "ms after", attempt + 1, "tries");
         return { result: value, tier: value & 3, handle, decryptMs: Date.now() - t0, blockNumber: Number(receipt.blockNumber) };
       } catch (e) {
         lastErr = e;
