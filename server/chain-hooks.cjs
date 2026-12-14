@@ -12,6 +12,7 @@
 
 const MAX_BODY = 4096;
 const POLL_MS = 5000;
+const JOIN_POLL_MS = 2000; // a Verified Match opens as soon as its join is on chain, so this check runs more often
 
 function readBody(req) {
   return new Promise((resolve, reject) => {
@@ -245,7 +246,7 @@ function install(app) {
           room.broadcast({ t: 'chain', op: 'funding', realmId: c.realmId, status: info.status, joinedMask: info.joinedMask, confirmedMask: info.confirmedMask, humanMask: c.roster.humanMask });
           return true;
         }
-        await new Promise((r) => setTimeout(r, POLL_MS));
+        await new Promise((r) => setTimeout(r, JOIN_POLL_MS));
       }
       return false;
     },

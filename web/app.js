@@ -958,7 +958,7 @@
       Object.assign(wg, fresh, { at: 2, done: 1 });
       // signed in from the wallet button with no match on the way: say so and get out of the way
       const matchOnTheWay = !!walletCheck || queuedOnline() || !!(PV && PV.pendingJoin && PV.pendingJoin());
-      if (!matchOnTheWay) { wg.signedOnly = true; wg.closeT = setTimeout(hideWalletGuide, 2600); }
+      if (!matchOnTheWay) { wg.signedOnly = true; wg.closeT = setTimeout(hideWalletGuide, 1800); }
     }
     else if (name === 'join') { Object.assign(wg, fresh, { at: 2, done: 1, d }); box.hidden = false; }
     else if (name === 'joined') { Object.assign(wg, { at: -1, done: 2, err: '', hash: d.hash || wg.hash }); wg.closeT = setTimeout(hideWalletGuide, 4000); }
