@@ -14,7 +14,7 @@
  *    PotionPanicRealms for that realm (the contract enforces it). It never holds tokens and is never
  *    an ERC-7984 operator. Leftover gas budget is swept back to the main wallet.
  */
-import { createPublicClient, createWalletClient, custom, http, getAddress, formatEther, parseEther, parseAbi, decodeEventLog } from "viem";
+import { createPublicClient, createWalletClient, custom, fallback, http, getAddress, formatEther, parseEther, parseAbi, decodeEventLog } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { sepolia } from "viem/chains";
 import { ZamaSDK } from "@zama-fhe/sdk";
@@ -119,6 +119,21 @@ async function loadConfig() {
   state.cfg = cfg;
   state.publicClient = freshReads(createPublicClient({ chain: sepolia, transport: http(cfg.rpcUrl || zamaSepolia.network) }));
   return cfg;
+}
+
+/**
+ * Where the On-chain proof page reads its history. Most free Sepolia RPCs no longer serve old logs: publicnode
+ * keeps about the last 10,000 blocks ("pruned history unavailable" before that), drpc and 1rpc cap one query at
+ * 100 and 50 blocks. Tenderly's public gateway still returns the whole history in one call, so it comes first and
+ * the configured RPC stays as the backup. A server can name its own with `historyRpcUrl` in the chain config.
+ */
+const HISTORY_RPC = "https://sepolia.gateway.tenderly.co";
+function historyClient() {
+  if (!state.historyClient) {
+    const urls = [...new Set([state.cfg.historyRpcUrl || HISTORY_RPC, state.cfg.rpcUrl || zamaSepolia.network])];
+    state.historyClient = createPublicClient({ chain: sepolia, transport: fallback(urls.map((u) => http(u, { retryCount: 1 }))) });
+  }
+  return state.historyClient;
 }
 
 function fheChain() {
@@ -716,7 +731,7 @@ async function deployBlock(pc, head) {
 
 async function proofHistory(address, limit = 25, all = false) {
   await loadConfig();
-  const pc = state.publicClient;
+  const pc = historyClient();
   const acct = address || state.account;
   const who = acct ? getAddress(acct) : null;
   const head = await pc.getBlockNumber();

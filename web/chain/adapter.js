@@ -1,1 +1,1 @@
-import "./adapter-DIP_V-7c.js";
+import "./adapter-D5vA1u7F.js";
