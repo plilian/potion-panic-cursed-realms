@@ -17,7 +17,8 @@ server in a signed report.
 that one realm, expires, has an action cap and has no right to move your tokens.
 
 **Run for real on Sepolia:** a scripted funded round with two test wallets, 19 transactions and a prize
-claim, all linked in [Status](#status).
+claim, and a Verified Match played in Chrome with MetaMask (the one in the demo video), all linked in
+[Status](#status).
 
 ![Exploring the grove in a Play match](docs/screenshots/explore.jpg)
 
@@ -136,6 +137,17 @@ Done:
   latency are in [docs/COSTS.md §3](docs/COSTS.md) and [docs/sepolia-e2e.json](docs/sepolia-e2e.json).
   This was a scripted run (`chain/e2e-sepolia.mjs`), not a browser session. The browser uses the same
   contract calls through `chain/adapter.js`.
+- A free Verified Match played by a person in Chrome with MetaMask, the one in the demo video
+  (2026-12-14, realm `0xc385517b80d33441a6d440dcb1d50808a5a195975984881b3f2abd5daeac5b65`). The browser sent
+  every transaction; the server sent none:
+  - [`0x63dd…94f9`](https://sepolia.etherscan.io/tx/0x63dd6f18a3f56754ec70953e3011cac749e216be39ebe938fd9144e963f994f9) join: the one wallet confirmation. It creates the realm from the signed roster and gives
+    this match's session key 0.003 ETH of gas.
+  - [`0x57fe…83bd`](https://sepolia.etherscan.io/tx/0x57fe88c23e9c8118a0140bd65d8c44302e7f110f35d87fcd14b420a6a0c983bd) a sealed chest opened, signed by the session key (no wallet pop-up).
+  - [`0x9c19…bea3`](https://sepolia.etherscan.io/tx/0x9c192f78f5b4a55568cbc71048ef494b2504371ac76e87d00da141134385bea3) an encrypted Hex Flask at an elite: the element was encrypted in the browser.
+  - [`0x043f…d081`](https://sepolia.etherscan.io/tx/0x043f2a0d867e2a4e3fe0ec72c5d0f226741bbb1e22b5a25cd1a61e7ece14d081) the match finalized from the server's signed report, with the encrypted scoring.
+  - [`0x2e48…45cc`](https://sepolia.etherscan.io/tx/0x2e48823510e598440b52fb95b0ae7d87e6da8d295650c1ce4bdbc12399a645cc) the winner published with a KMS proof: two NPC wizards escaped and the contract
+    picked one by comparing their encrypted scores (the player did not escape).
+  - [`0x94c3…cd9f`](https://sepolia.etherscan.io/tx/0x94c34d33314da95916580b4da282514df7d54c71d6f01c02de0dab633f15cd9f) the session key's unused gas, 0.002988 ETH, sent back to the player's wallet.
 - The refund path works on Sepolia: deposits stranded by two failed attempts were recovered with the
   permissionless `cancelFunding` / `cancelStale` + `claimRefund`. Note that this was on the earlier
   deployment of the contract, which the current one replaced on 2026-12-12
