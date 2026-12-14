@@ -87,6 +87,7 @@ const func: DeployFunction = async function (hre: HardhatRuntimeEnvironment) {
     attestor,
     deployer,
     realmsTx: realms.transactionHash,
+    realmsBlock: realms.receipt?.blockNumber ?? null, // where event reads start (no receipt lookup needed)
     seasonsTx: seasons.transactionHash,
     deployedAt: new Date().toISOString(),
   };

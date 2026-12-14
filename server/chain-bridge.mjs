@@ -68,6 +68,7 @@ export function loadChainConfig(env = process.env) {
     seasons: env.SEASONS_ADDRESS || deployment?.seasons || null,
     token: env.TOKEN_ADDRESS || deployment?.token || null,
     realmsTx: env.REALMS_ADDRESS ? env.REALMS_DEPLOY_TX || null : deployment?.realmsTx || null, // where the proof page starts reading events
+    realmsBlock: env.REALMS_ADDRESS ? Number(env.REALMS_DEPLOY_BLOCK) || null : Number(deployment?.realmsBlock) || null,
     rpcUrl: env.SEPOLIA_RPC_URL || "https://ethereum-sepolia-rpc.publicnode.com",
     publicRpcUrl: env.PUBLIC_SEPOLIA_RPC_URL || "https://ethereum-sepolia-rpc.publicnode.com",
     entry: BigInt(env.PRIZE_ENTRY_UNITS || 1_000_000), // 1.0 cUSDTMock (6 decimals): see docs/ECONOMY.md
@@ -298,6 +299,7 @@ export function createChainBridge(cfg = loadChainConfig()) {
       entry: String(cfg.entry),
       duration: cfg.duration,
       realmsTx: cfg.realmsTx,
+      realmsBlock: cfg.realmsBlock,
     }),
     issueNonce,
     verifySignIn,

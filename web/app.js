@@ -916,6 +916,7 @@
     let now = '', cls = 'wait';
     if (wg.err) { now = esc(wg.err); cls = 'bad'; }
     else if (wg.done >= WG.length - 1) { now = 'Verified on Sepolia. All set, have fun!' + txLink(wg.hash); cls = 'good'; }
+    else if (wg.signedOnly) { now = 'Signed in. Your wallet is ready: press Verified Match or Prize Match to play.'; cls = 'good'; }
     else if (wg.at === 2) {
       // a new session key was made after the first join attempt: say why the wallet asks again, calmly
       if (wg.note && (!wg.stage || wg.stage === 'wallet')) now = esc(wg.note) + (late ? NO_WINDOW : '');
@@ -948,12 +949,17 @@
   function walletStep(name, d = {}) {
     clearTimeout(wg.closeT);
     const box = $('walletGuide');
-    const fresh = { err: '', note: '', stage: '', kind: '', hash: '', since: Date.now() };
+    const fresh = { err: '', note: '', stage: '', kind: '', hash: '', since: Date.now(), signedOnly: false };
     if (name === 'show') box.hidden = false;
     else if (name === 'stage') Object.assign(wg, { stage: d.stage, kind: d.kind || '', hash: d.hash || '', since: Date.now() });
     else if (name === 'connect') { Object.assign(wg, fresh, { at: 0, done: -1 }); box.hidden = false; }
     else if (name === 'sign') { Object.assign(wg, fresh, { at: 1, done: 0 }); box.hidden = false; }
-    else if (name === 'signed') { Object.assign(wg, fresh, { at: 2, done: 1 }); }
+    else if (name === 'signed') {
+      Object.assign(wg, fresh, { at: 2, done: 1 });
+      // signed in from the wallet button with no match on the way: say so and get out of the way
+      const matchOnTheWay = !!walletCheck || queuedOnline() || !!(PV && PV.pendingJoin && PV.pendingJoin());
+      if (!matchOnTheWay) { wg.signedOnly = true; wg.closeT = setTimeout(hideWalletGuide, 2600); }
+    }
     else if (name === 'join') { Object.assign(wg, fresh, { at: 2, done: 1, d }); box.hidden = false; }
     else if (name === 'joined') { Object.assign(wg, { at: -1, done: 2, err: '', hash: d.hash || wg.hash }); wg.closeT = setTimeout(hideWalletGuide, 4000); }
     else if (name === 'failed' && d.retrying) { Object.assign(wg, { err: '', note: d.error || '', stage: '', since: Date.now() }); box.hidden = false; }

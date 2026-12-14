@@ -115,9 +115,11 @@ the first and also drew the Warden's hidden profile. The real FHEVM host contrac
 charge more gas per FHE operation than the mock does. Use §1 to compare code paths and HCU, and this
 section for real costs.
 
-**Session budget.** The browser funds each session key with 0.02 ETH by default. That covers the 4.8 M gas
-player A's session used here at gas prices up to about 4 gwei. The verified panel has a "Return unused
-session gas" button that sends what is left back to the main wallet. (The script funds its session keys
+**Session budget.** The browser funds each session key with enough gas money for a long match (about 30 M
+gas) at three times the current Sepolia fee, at least 0.003 and at most 0.02 ETH (`sessionBudget` in
+chain/adapter.js). At the fees we saw in December 2026 (about 0.001 gwei) that is the 0.003 minimum, which
+still covers 30 M gas up to about 0.1 gwei. After the match settles the page sends what is left back to the
+main wallet on its own, and the verified panel also has a "Return unused session gas" button. (The script funds its session keys
 with 0.0025 ETH, which was enough for this run.)
 
 **What went wrong first.** The attempt right before this one, on the same deployment, played every step up

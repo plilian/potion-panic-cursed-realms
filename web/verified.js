@@ -150,6 +150,7 @@
         document.head.appendChild(s);
       }).then((c) => {
         st.chain = c;
+        c.sessionBudget().then((b) => { st.budget = b; renderWallet(); renderFunding(); }).catch(() => {});
         c.on((type, data) => {
           const r = st.realm;
           // this player's own transactions for the match on screen (an earlier match's are logged by its own step)
@@ -377,7 +378,7 @@
         <div class="v-row"><span>${esc(b ? b.symbol : 'cUSDTMock')} (confidential)</span><b>${st.revealed != null ? fmtUnits(st.revealed, b ? b.decimals : 6) : '<button class="link" data-act="reveal">decrypt</button>'}</b></div>
         <div class="v-row"><span>Realm escrow approval</span><b>${b ? (b.operatorOk ? 'granted' : '<button class="link" data-act="operator">approve</button>') : '…'}</b></div>
         <div class="v-actions"><button class="ghost" data-act="faucet">Get 10 test tokens</button></div>
-        <p class="muted small">Prize entry ${fmtUnits(c.entry)} · 80% winner · 15% weekly · 5% monthly · 0% fee. Each match: 1 wallet confirmation (join + deposit + ${SESSION_BUDGET_ETH} ETH session gas budget).</p>
+        <p class="muted small">Prize entry ${fmtUnits(c.entry)} · 80% winner · 15% weekly · 5% monthly · 0% fee. Each match: 1 wallet confirmation (join + deposit + ${st.budget || SESSION_BUDGET_ETH} ETH of session gas, sized to today's fee; what is left comes back).</p>
         ${st.seasons ? seasonHtml('weekly', st.seasons.weekly) + seasonHtml('monthly', st.seasons.monthly) : ''}`;
     }
     el.innerHTML = `<div class="v-head">Verified mode <span class="pill on">SEPOLIA</span></div>${body}
@@ -446,7 +447,7 @@
     el.innerHTML = `<div class="card v-card"><div class="eyebrow">PRIZE REALM · SEPOLIA</div><h3>${over ? (code === 6 ? 'Realm cancelled' : 'Deposits are being refunded') : 'Fund your entry'}</h3>
       ${over
         ? `<p>${code === 5 ? 'Nobody won the prize, so every deposit goes back.' : 'The realm was cancelled, so every deposit goes back.'} ${canRefund ? 'Your entry is waiting for you: one wallet confirmation returns it to your confidential balance.' : ''}</p>`
-        : `<p>Entry <b>${fmtUnits(r.roster.entry)}</b> test cUSDTMock (confidential) + <b>${SESSION_BUDGET_ETH}</b> Sepolia ETH for your one-match session key (unused gas can be returned).
+        : `<p>Entry <b>${fmtUnits(r.roster.entry)}</b> test cUSDTMock (confidential) + <b>${st.budget || SESSION_BUDGET_ETH}</b> Sepolia ETH of gas for your one-match session key (sized to today's fee; what is left comes back after the match).
       Pool = only the human deposits. NPCs never pay or win money. If funding fails, everyone is refunded.</p>`}
       <ul class="v-list">${rows.join('')}</ul>
       <p class="muted small">Status: ${esc(STATUS[code] || 'Funding')} · realm ${esc(short(r.realmId))}</p>
@@ -483,13 +484,17 @@
     return r.joining;
   }
   async function joinOnce(r) {
-    step('join', { funded: r.funded, budget: SESSION_BUDGET_ETH });
+    // the session key gets gas money sized to today's Sepolia fee; what it does not use comes back after the match
+    let budget = SESSION_BUDGET_ETH;
+    try { budget = await (await loadChain()).sessionBudget(); } catch { /* keep the safe amount */ }
+    st.budget = budget;
+    step('join', { funded: r.funded, budget });
     // another wallet action still running (a balance read, say): wait for it instead of failing the join
     for (let i = 0; i < 60 && st.busy; i++) await new Promise((res) => setTimeout(res, 500));
     const ok = await busy(r.funded ? 'Joining realm with deposit' : 'Joining verified realm', async () => {
       const c = await loadChain();
       if (r.funded) await c.ensureOperator(7);
-      const res = await c.joinRealm(r.roster, r.slot, SESSION_BUDGET_ETH);
+      const res = await c.joinRealm(r.roster, r.slot, budget);
       r.joined = true;
       if (r.abandoned || st.realm !== r) {
         // the match was cancelled or replaced while the wallet was confirming: never report this join as the

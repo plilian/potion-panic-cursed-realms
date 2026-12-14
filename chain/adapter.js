@@ -333,6 +333,28 @@ async function sessionTaken(s, realmId) {
 }
 
 /** Whether this realm's session key holds enough test ETH for about `gas` at the current fee. */
+/**
+ * Gas money for one match's session key: a long match (about 30 M gas: flasks, chests, finalize and publish)
+ * at three times today's fee, at least 0.003 and at most 0.02 Sepolia ETH, rounded up to 0.001. Whatever the
+ * key does not use goes back to the player's wallet after the match.
+ */
+async function sessionBudget() {
+  await loadConfig();
+  let wei = parseEther("0.003");
+  try {
+    const f = await state.publicClient.estimateFeesPerGas();
+    const want = 30_000_000n * f.maxFeePerGas * 3n;
+    if (want > wei) wei = want;
+  } catch {
+    wei = parseEther("0.02"); // no fee reading: take the old, safe amount
+  }
+  const max = parseEther("0.02");
+  if (wei > max) wei = max;
+  const step = parseEther("0.001");
+  wei = ((wei + step - 1n) / step) * step;
+  return formatEther(wei);
+}
+
 async function sessionCanPay(realmId, gas = 3_000_000n) {
   await loadConfig();
   const s = loadSession(realmId);
@@ -679,15 +701,26 @@ async function myFinalScore(realmId, slot) {
  * chain anyway: addresses, transactions, the decrypted winner; secrets stay as encrypted handles), else only the
  * realms `address` joined.
  */
+/**
+ * The block the realms contract was deployed in: event reads start there. The server's config carries it; without
+ * it the deploy receipt is looked up (a load-balanced public RPC sometimes answers "not found" for an old
+ * receipt, so a few tries), and as a last resort the reads start about 140 days back.
+ */
+async function deployBlock(pc, head) {
+  if (state.cfg.realmsBlock) return BigInt(state.cfg.realmsBlock);
+  for (let i = 0; state.cfg.realmsTx && i < 4; i++) {
+    try { return (await pc.getTransactionReceipt({ hash: state.cfg.realmsTx })).blockNumber; } catch { await new Promise((r) => setTimeout(r, 1200)); }
+  }
+  return head > 1_000_000n ? head - 1_000_000n : 0n;
+}
+
 async function proofHistory(address, limit = 25, all = false) {
   await loadConfig();
   const pc = state.publicClient;
   const acct = address || state.account;
   const who = acct ? getAddress(acct) : null;
-  if (state.deployBlock == null) {
-    state.deployBlock = state.cfg.realmsTx ? (await pc.getTransactionReceipt({ hash: state.cfg.realmsTx })).blockNumber : 0n;
-  }
   const head = await pc.getBlockNumber();
+  if (state.deployBlock == null) state.deployBlock = await deployBlock(pc, head);
   const STEP = 40000n; // public RPCs cap the block range of one log query
   const logs = [];
   // a load-balanced public RPC sometimes refuses a range it accepted a moment ago: retry, then split it in halves
@@ -909,6 +942,7 @@ window.PotionChain = {
   closeStaleRealm,
   sweepSession,
   sessionCanPay,
+  sessionBudget,
   proofHistory,
   warmEncryption,
   hasSession: (realmId) => Boolean(state.cfg && loadSession(realmId)),

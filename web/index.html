@@ -252,7 +252,7 @@
     <p>Press <b>Play</b>, skip the training, and once the match starts press <kbd>T</kbd>. The <b>transparent chain</b> view prints what a public chain would leak: every monster's weakness, the loot in every chest, what each rival carries. With that, the game is solved. In a Verified Match those values never reach your browser.</p>
     <h4 class="help-h">2 · Play a Verified Match on Sepolia (about 5 minutes)</h4>
     <ol class="judge-steps">
-      <li>Connect a wallet on <b>Sepolia</b> with about 0.03 test ETH (most of it goes to a one-match session key; whatever is left comes back to your wallet automatically after the match).</li>
+      <li>Connect a wallet on <b>Sepolia</b> with about 0.01 test ETH. Joining puts a little of it on a one-match session key (sized to today's gas price, usually 0.003) and whatever is left comes back to your wallet automatically after the match.</li>
       <li>Press <b>Verified Match</b>. While you warm up in the camp, confirm the single wallet pop-up. After that the session key signs everything, so there are no pop-ups mid-fight.</li>
       <li>Throw a Hex Flask (<kbd data-key="flask">E</kbd> near an elite or the Warden). The element is encrypted in your browser; the result comes back in <b>about 30 seconds</b> while Zama's KMS decrypts it. The panel on the left shows each step with its Sepolia transaction.</li>
       <li>Open a chest. The loot is drawn on chain and only you can read it.</li>
