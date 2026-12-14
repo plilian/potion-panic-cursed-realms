@@ -79,7 +79,10 @@ With Simple controls the wizard only auto-fires at the training dummy in the cam
 dummy" step it stops firing a couple of seconds after you go idle, so it does not keep shooting while you read.
 
 "Skip training" is always there. The queue lasts 30 seconds (Play: a local timer; Quick Play
-`QUICK_TIMEOUT_MS` and Verified Match `SOLO_WARMUP_MS`, both 30 s on the server), and NPCs fill the empty
+`QUICK_TIMEOUT_MS`, 30 s on the server), and 40 seconds before a Verified Match (`VERIFIED_WARMUP_MS`): the
+player confirms the join in the wallet meanwhile, and the wallet guide sits beside the camp instead of over
+it. A Verified or Prize Match opens only once the join (or every deposit) is confirmed on Sepolia; when that
+lands after the timer, the camp runs `JOINED_CAMP_MS` (10 s) more and says so. NPCs fill the empty
 seats. In every mode the match starts when the timer ends, whether the training is finished or not
 (players found waiting for it confusing). Unfinished steps are simply left; you can train again from
 Help. If you finish early you can keep practising until the realm opens.
@@ -263,7 +266,12 @@ then shows a small record strip (matches, wins, escapes) and the profile page sh
 - totals: matches, wins, losses, escapes, wizards defeated, critical hexes, best loot;
 - mastery level per wizard, which also shows on the wizard picker;
 - the last 40 matches with mode, wizard, result, loot and XP;
-- prizes won, read straight from the realm contract (amount and whether it was claimed).
+- prizes won, read straight from the realm contract (amount and whether it was claimed);
+- the weekly and monthly seasons, read from the season contract: the pool, how many wizards play, your own
+  counted Prize Matches and how many more you need to be ranked, and your season points, which only you can
+  reveal. The top 3 stay sealed while a season runs (the points are encrypted, so nobody can rank them, not
+  even the server); once a season is ranked and published, its top 3 show with their rewards, with a Claim
+  button and its deadline for a winner. Profiles and match history are never reset between seasons.
 
 Where each number comes from matters, so the page says it: online and verified matches are recorded by
 the game server from its own match log, and the browser cannot change them. Practice matches run in the

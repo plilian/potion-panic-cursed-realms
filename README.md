@@ -8,6 +8,8 @@ Brew, battle, discover, escape. Potion Panic is a 4-minute multiplayer extractio
 We built it for the Zama Developer Program Mainnet Season 5: Confidential Gaming. It is testnet only:
 every transaction, deposit and reward uses Sepolia and test tokens. No mainnet assets, no real money.
 
+**Play it:** https://potionpanic.parhamlilian.com (or run it yourself, see [Play](#play)).
+
 **On a normal blockchain anyone could read the boss's weakness, every chest and every score. Here nobody
 can: not players, not us, not our server.** The results of players' Hex Flasks, the chest loot and the
 winner are still computed and checked on chain. Movement, combat, kills and escapes are attested by our
@@ -27,11 +29,13 @@ claim, and a Verified Match played in Chrome with MetaMask (the one in the demo 
    `T` once the match starts. The *transparent chain* view prints what a public chain would leak: every
    monster's weakness, the loot in every chest, what each rival carries. With that the game is solved.
    In a Verified Match those values never reach the browser, and pressing `T` says so.
-2. **Play a Verified Match on Sepolia (about 5 minutes).** Connect a wallet on Sepolia with about 0.03
-   test ETH (most of it funds the session key; what is left comes back to your wallet automatically once the match is settled). Press
-   **Verified Match** and confirm the single pop-up while you warm up in the camp.
+2. **Play a Verified Match on Sepolia (about 5 minutes).** Connect a wallet on Sepolia with about 0.01
+   test ETH. Joining puts a little of it on a one-match session key (sized to the current gas price,
+   usually 0.003 ETH); what it does not use comes back to your wallet automatically once the match is
+   settled. Press **Verified Match** and confirm the single pop-up while you warm up in the camp: the
+   wallet guide stays beside the camp, and the match opens once your join is confirmed on Sepolia.
 3. **Throw a Hex Flask** (`1` to `4`) at an elite or the Warden. The element is encrypted in your
-   browser and the result comes back in **about 30 seconds** while Zama's KMS decrypts it. A panel on
+   browser and the result comes back in **about 20 to 60 seconds** while Zama's KMS decrypts it. A panel on
    the left shows each step with its Sepolia transaction.
 4. **Open a chest.** The loot is drawn on chain and only you can read it.
 5. **Finish the match.** The results screen lists every transaction and says where each random number came
@@ -63,8 +67,8 @@ Then the no-blockchain mode:
 Under "More ways to play" there are **Quick Play** (online, up to 4 humans, NPCs fill the rest) and
 **Play with Friends** (private realm with an invite link and rematch).
 
-Every match starts in the Alchemist's Camp: a private 30-second queue with a guided training of ten steps and a card with the match rules.
-When the 30 seconds are up the match starts, finished training or not (a Verified Match also needs your join confirmed on Sepolia), with a 3-2-1 countdown. In a Verified Match the realm is signed and joined during that warm-up, so the
+Every match starts in the Alchemist's Camp: a private queue (30 seconds, 40 before a Verified Match) with a guided training of ten steps and a card with the match rules.
+When the time is up the match starts, finished training or not, with a 3-2-1 countdown. A Verified Match also waits in the camp until your join is confirmed on Sepolia, and if that comes after the timer, the camp runs 10 seconds more so you see it went through. In a Verified Match the realm is signed and joined during that warm-up, so the
 fight starts with everything already on chain. Controls, heroes, map, phases and NPCs are in [docs/GAMEPLAY.md](docs/GAMEPLAY.md).
 
 ## Screenshots
