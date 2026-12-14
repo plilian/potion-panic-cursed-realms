@@ -68,6 +68,11 @@ function createServer(options = {}) {
     maxRooms: envNum('MAX_ROOMS', 200),
     quickTimeoutMs: envNum('QUICK_TIMEOUT_MS', 30000), // the queue is the camp: the match opens when it ends
     soloWarmupMs: envNum('SOLO_WARMUP_MS', 30000), // solo realms open when the camp queue timer ends
+    // a Verified Match camp is longer: the player confirms the join in the wallet meanwhile
+    verifiedWarmupMs: envNum('VERIFIED_WARMUP_MS', 40000),
+    // when a join or the deposits land after the camp timer, the camp still runs this long after the
+    // confirmation, so the player sees it went through before the fight starts
+    joinedCampMs: envNum('JOINED_CAMP_MS', 10000),
     soloTrainingHoldMs: envNum('SOLO_TRAINING_HOLD_MS', 0), // extra wait for unfinished training: none, the match starts on time
     prizeTimeoutMs: envNum('PRIZE_TIMEOUT_MS', 20000),
     privateTimeoutMs: envNum('PRIVATE_TIMEOUT_MS', 600000),
@@ -189,7 +194,7 @@ function createServer(options = {}) {
   /** The room as one member sees it: `you` is that member's own slot. */
   function roomInfo(room, you) {
     return {
-      t: 'room', room: room.id, mode: room.mode, code: room.code, state: room.state, deadline: room.deadline, you,
+      t: 'room', room: room.id, mode: room.mode, code: room.code, state: room.state, deadline: room.deadline, you, joined: !!room.joined,
       humans: room.members.map((m) => ({ name: m.name, hero: m.hero, slot: m.slot, host: m.token === room.hostToken, wallet: m.wallet ? m.wallet.slice(0, 6) + '…' + m.wallet.slice(-4) : null })),
     };
   }
@@ -212,9 +217,10 @@ function createServer(options = {}) {
       room.state = 'funding';
       broadcastRoom(room);
       const r = safeHook('onPrizeRosterFormed', room);
+      const waitFrom = Date.now();
       if (r === true) startRoom(room);
       else if (r === 'pending' || (r && typeof r.then === 'function')) {
-        if (r && r.then) r.then((ok) => (ok ? room.begin() : room.cancel('Funding was not completed.')), () => room.cancel('Funding failed.'));
+        if (r && r.then) r.then((ok) => (ok ? beginAfterConfirm(room, waitFrom) : room.cancel('Funding was not completed.')), () => room.cancel('Funding failed.'));
       } else cancelRoom(room, 'Prize matches require the verified Sepolia layer, which is not enabled on this server.');
       return;
     }
@@ -222,12 +228,23 @@ function createServer(options = {}) {
     if (room.engineMode === 'verified' && room.mode === 'solo' && hooks.awaitVerifiedJoin) {
       room.state = 'funding';
       broadcastRoom(room);
+      const waitFrom = Date.now();
       Promise.resolve(safeHook('awaitVerifiedJoin', room)).then(
-        (ok) => (ok ? room.begin() : room.cancel('The realm join was not confirmed on Sepolia in time, so the verified match was cancelled. Free realms have no entry fee.')),
+        (ok) => (ok ? beginAfterConfirm(room, waitFrom) : room.cancel('The realm join was not confirmed on Sepolia in time, so the verified match was cancelled. Free realms have no entry fee.')),
         () => room.cancel('Joining the verified realm failed. Free realms have no entry fee.'));
       return;
     }
     startRoom(room);
+  }
+  /** The join (or every deposit) is on Sepolia. Confirmed during the camp: the match opens now. Confirmed only
+   *  after the camp timer: the room says so and the camp runs joinedCampMs more, then the match opens. */
+  function beginAfterConfirm(room, waitFrom) {
+    if (room.state !== 'funding') return;
+    room.joined = true;
+    if (Date.now() - waitFrom < 6000 || cfg.joinedCampMs <= 0) { room.begin(); return; } // already on chain at the first check(s)
+    room.deadline = Date.now() + cfg.joinedCampMs;
+    broadcastRoom(room);
+    setTimeout(() => room.begin(), cfg.joinedCampMs);
   }
   function startRoom(room) {
     if (room.state === 'active' || room.state === 'ended' || room.state === 'cancelled') return;
@@ -287,7 +304,12 @@ function createServer(options = {}) {
 
   function findOrCreate(mode, s, code, opts = {}) {
     // A solo room may ask to be a free verified realm; only honoured for wallet-authenticated sessions.
-    if (mode === 'solo') return newRoom('solo', opts.verified && s.wallet ? { meta: { verified: true } } : {});
+    if (mode === 'solo') {
+      if (!(opts.verified && s.wallet)) return newRoom('solo');
+      const room = newRoom('solo', { meta: { verified: true } });
+      if (room) room.deadline = room.created + cfg.verifiedWarmupMs;
+      return room;
+    }
     if (mode === 'private') {
       if (code) {
         const room = [...rooms.values()].find((r) => r.mode === 'private' && r.code === String(code).toUpperCase() && r.state === 'forming');

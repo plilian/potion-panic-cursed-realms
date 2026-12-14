@@ -66,6 +66,8 @@ Environment:
 | `AUTH_RATE_PER_MIN` | 30 | sign-in requests per minute from one address |
 | `PRIVATE_IDLE_MS` | 180000 | an invite room nobody is connected to closes after this long |
 | `MAX_PRIVATE_PER_IP` | 3 | open invite rooms one address can create |
+| `VERIFIED_WARMUP_MS` | 40000 | length of the camp before a Verified Match, while the player confirms the join |
+| `JOINED_CAMP_MS` | 10000 | when the join or the deposits land after the camp timer, the camp runs this long more before the match opens |
 | `PROFILES_FILE`, `REPORTS_FILE` | `data/` | where wallet profiles and signed match reports are kept; point them at a persistent disk on hosts that wipe the app folder |
 
 Wallets need a secure context, so serve over HTTPS in production (any reverse proxy, e.g. Caddy

@@ -1449,6 +1449,10 @@ html, body { font-synthesis: none; }
 @media (max-width: 760px), (pointer: coarse) { #hud .hint { font-size: 16px; padding: 12px 20px; } #hud .hint kbd { font-size: 13px; } }
 /* Wallet guide: each wallet request explained before it opens */
 .wallet-guide .card { max-width: 520px; }
+/* during the camp the guide sits at the side, so the camp stays in view and playable while you confirm */
+.wallet-guide.docked { background: none; backdrop-filter: none; pointer-events: none; place-items: start end; padding: 96px 16px 16px; }
+.wallet-guide.docked .card { pointer-events: auto; max-width: 400px; max-height: calc(100vh - 120px); overflow: auto; box-shadow: 0 14px 40px rgba(0, 0, 0, .5); }
+@media (max-width: 760px) { .wallet-guide.docked { place-items: end center; padding: 16px 10px 150px; } .wallet-guide.docked .card { max-height: 55vh; } }
 .wg-steps { list-style: none; margin: 10px 0 8px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .wg-steps li { display: flex; gap: 12px; align-items: flex-start; opacity: .55; }
 .wg-steps li.now, .wg-steps li.done { opacity: 1; }

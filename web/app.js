@@ -911,6 +911,7 @@
   const txLink = (h) => /^0x[0-9a-f]{64}$/i.test(h || '') ? ` <a href="https://sepolia.etherscan.io/tx/${h}" target="_blank" rel="noopener">View on Etherscan</a>` : '';
   const NO_WINDOW = ' No window? Click your wallet\'s icon in the browser toolbar: the request is waiting there.';
   function renderWalletGuide() {
+    $('walletGuide').classList.toggle('docked', camp.on && camp.queue); // beside the camp, not over it
     $('wgSteps').innerHTML = WG.map(([, title, text], i) => `<li class="${i <= wg.done ? 'done' : i === wg.at ? 'now' : ''}"><i>${i <= wg.done ? '✓' : i + 1}</i><div><b>${title}</b><span>${text(wg.d)}</span></div></li>`).join('');
     const late = Date.now() - wg.since > 8000;
     let now = '', cls = 'wait';
@@ -1015,12 +1016,13 @@
 
   function showQueue(mode, code) {
     startCamp({ queue: true });
+    $('walletGuide').classList.add('docked'); // the wallet guide moves beside the camp
     setQueueStage(0);
     const verifiedSolo = mode === 'solo' && matchMode === 'verifiedSolo';
     $('queueMode').textContent = verifiedSolo ? 'VERIFIED MATCH · SEPOLIA' : { quick: 'QUICK PLAY', private: 'PLAY WITH FRIENDS', prize: 'PRIZE MATCH · VERIFIED', solo: 'SOLO' }[mode] || 'MATCH';
     $('queueTitle').textContent = mode === 'private' ? 'Waiting for the host to start' : 'In queue · waiting for wizards…';
-    $('queueNote').textContent = mode === 'prize' ? 'Needs at least two wallet-verified wizards. NPCs fill empty seats but never pay or win prizes.'
-      : verifiedSolo ? 'Confirm the join in your wallet once. After that there are no more pop-ups, even mid-fight.'
+    $('queueNote').textContent = mode === 'prize' ? 'Needs at least two wallet-verified wizards. You wait in this camp until every deposit is confirmed on Sepolia. NPCs fill empty seats but never pay or win prizes.'
+      : verifiedSolo ? 'You wait in this camp until your join is confirmed on Sepolia. Confirm it once in your wallet: after that there are no more pop-ups, even mid-fight.'
       : mode === 'solo' ? 'Your realm opens when the timer ends. NPC wizards are your rivals.'
       : 'Waiting for other players to join. If nobody comes, NPC wizards fill the empty seats.';
     $('inviteBox').hidden = mode !== 'private';
@@ -1050,7 +1052,7 @@
   }
   function escapeHtml(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
-  let queueDeadline = 0, queueHumans = 1;
+  let queueDeadline = 0, queueHumans = 1, queueJoined = false;
   function onServer(m) {
     emit('serverMessage', m);
     if (m.t === 'chain') {
@@ -1066,13 +1068,14 @@
         if (!net.queuedMode) { net.queuedMode = m.mode; net.code = m.code || null; } // resumed into a forming room after a reload
         if (scene !== 'queue' && scene !== 'play') showQueue(m.mode, m.code);
         renderSlots(m.humans, m.deadline);
-        queueDeadline = m.deadline; queueHumans = m.humans.length;
+        queueDeadline = m.deadline; queueHumans = m.humans.length; queueJoined = !!m.joined;
         if (m.code) {
           $('inviteCode').textContent = m.code;
           $('inviteBox').hidden = false;
           $('hostStart').hidden = !(m.mode === 'private' && amRoomHost(m));
         }
-        if (m.state === 'funding') { $('queueTitle').textContent = matchMode === 'verifiedSolo' ? 'Waiting for your join on Sepolia…' : 'Confirming deposits on Sepolia…'; if (matchMode !== 'verifiedSolo') setQueueStage(2); }
+        if (m.joined) { $('queueTitle').textContent = matchMode === 'verifiedSolo' ? 'Joined on Sepolia! Your realm opens in a moment' : 'Deposits confirmed on Sepolia! The realm opens in a moment'; setQueueStage(9); }
+        else if (m.state === 'funding') { $('queueTitle').textContent = matchMode === 'verifiedSolo' ? 'Waiting for your join on Sepolia…' : 'Confirming deposits on Sepolia…'; if (matchMode !== 'verifiedSolo') setQueueStage(2); }
         break;
       case 'start':
         if (!waitingOnline) break; // a start racing a Cancel
@@ -1122,7 +1125,8 @@
     // online queues only: the Practice queue keeps its own clock in updateCamp
     if (queuedOnline() && queueDeadline && net.queuedMode !== 'private') {
       const s = Math.max(0, Math.ceil((queueDeadline - Date.now()) / 1000));
-      if (matchMode === 'verifiedSolo') { if (s > 0) $('queueTitle').textContent = `Warming up · ${fmtTime(s)}`; else if (!/Sepolia/.test($('queueTitle').textContent)) $('queueTitle').textContent = 'Waiting for your join on Sepolia…'; }
+      if (queueJoined) { if (s > 0) $('queueTitle').textContent = `Confirmed on Sepolia · the realm opens in ${fmtTime(s)}`; }
+      else if (matchMode === 'verifiedSolo') { if (s > 0) $('queueTitle').textContent = `Warming up · ${fmtTime(s)}`; else if (!/Sepolia/.test($('queueTitle').textContent)) $('queueTitle').textContent = 'Waiting for your join on Sepolia…'; }
       else if (net.queuedMode !== 'prize') { $('queueTitle').textContent = s > 0 ? `In queue · ${fmtTime(s)} · ${queueHumans}/${A.SLOTS} players` : 'Opening the realm…'; if (s <= 0) setQueueStage(1); }
     }
     if (net.ws && net.ws.readyState === 1 && scene === 'play') send({ t: 'ping', c: performance.now() });
@@ -1160,7 +1164,7 @@
    *  match starts when training ends; neither: the free camp from the menu. */
   function startCamp(opts = {}) {
     if (!opts.queue) leaveNetwork();
-    queueDeadline = 0; // an online queue sets its own deadline when the server's room message arrives
+    queueDeadline = 0; queueJoined = false; // an online queue sets its own deadline when the server's room message arrives
     const queueMode = matchMode;
     matchMode = opts.queue ? queueMode : 'camp'; engineMode = 'practice'; slot = 0;
     resetMatchState();
@@ -1176,6 +1180,7 @@
   function stopCamp() {
     if (!camp.on) return;
     camp.on = false;
+    $('walletGuide').classList.remove('docked');
     clearInterval(localTimer); local = null;
     document.body.classList.remove('in-camp');
     $('campPanel').hidden = true;
